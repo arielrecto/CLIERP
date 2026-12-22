@@ -1,0 +1,104 @@
+<?php
+
+namespace App\Modules\Purchasing\Http\Controllers;
+
+use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Modules\Contacts\Models\Contact;
+use App\Modules\Foundation\Http\Concerns\ResolvesCompany;
+use App\Modules\Foundation\Support\Toast;
+use App\Modules\Products\Models\Product;
+use App\Modules\Purchasing\Http\Concerns\ReportsRuleBreaks;
+use App\Modules\Purchasing\Models\Requisition;
+use App\Modules\Purchasing\Services\ApprovalPolicy;
+use App\Modules\Purchasing\Services\RequisitionService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class RequisitionController extends Controller
+{
+    use ReportsRuleBreaks, ResolvesCompany;
+
+    public function __construct(private RequisitionService $service, private ApprovalPolicy $policy) {}
+
+    public function index(Request $request): Response
+    {
+        $company = $this->company();
+        $status = in_array($request->query('status'), [Requisition::DRAFT, Requisition::PENDING, Requisition::APPROVED, Requisition::REJECTED, Requisition::CONVERTED], true) ? (string) $request->query('status') : null;
+        $user = $request->user();
+
+        $list = Requisition::with(['lines.product:id,sku,name'])->when($status, fn ($q) => $q->where('status', $status))
+            ->orderByDesc('id')->paginate(20)->withQueryString();
+
+        return Inertia::render('purchasing/Requisitions', [
+            'filters' => ['status' => $status],
+            'requisitions' => $list->through(fn (Requisition $r) => [
+                'id' => $r->id, 'number' => $r->number, 'department' => $r->department, 'need_by' => $r->need_by?->toDateString(), 'status' => $r->status,
+                'total' => (string) $r->total, 'notes' => $r->notes, 'decision_note' => $r->decision_note,
+                'approver' => $this->policy->requiredRule($company, (string) $r->total)?->label,
+                'can_decide' => $r->status === Requisition::PENDING && $user !== null && $this->policy->canApprove($user, $company, (string) $r->total),
+                'lines' => $r->lines->map(fn ($l) => ['sku' => $l->product?->sku, 'name' => $l->product?->name, 'quantity' => (string) $l->quantity, 'unit_price' => (string) $l->unit_price]),
+            ]),
+            'products' => Product::where(['is_active' => true, 'can_buy' => true])->orderBy('sku')->get(['id', 'sku', 'name']),
+            'vendors' => Contact::where(['is_vendor' => true, 'is_active' => true])->orderBy('name')->get(['id', 'name']),
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'department' => ['required', 'string', 'max:80'],
+            'need_by' => ['nullable', 'date'],
+            'notes' => ['nullable', 'string', 'max:255'],
+            'lines' => ['required', 'array', 'min:1'],
+            'lines.*.product_id' => ['required', 'integer'],
+            'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'],
+            'lines.*.unit_price' => ['required', 'numeric', 'min:0', 'max:999999999'],
+        ]);
+        $pr = $this->guard(fn () => $this->service->create($this->company(), $this->user($request), $data));
+        Toast::success("Created {$pr->number}.");
+
+        return back();
+    }
+
+    public function submit(Request $request, Requisition $requisition): RedirectResponse
+    {
+        $this->guard(fn () => $this->service->submit($requisition, $this->user($request)), 'status');
+        Toast::success("{$requisition->number} submitted for approval.");
+
+        return back();
+    }
+
+    public function approve(Request $request, Requisition $requisition): RedirectResponse
+    {
+        $this->guard(fn () => $this->service->approve($requisition, $this->company(), $this->user($request), $request->string('note')->toString() ?: null), 'status');
+        Toast::success("{$requisition->number} approved.");
+
+        return back();
+    }
+
+    public function reject(Request $request, Requisition $requisition): RedirectResponse
+    {
+        $data = $request->validate(['note' => ['required', 'string', 'max:255']]);
+        $this->guard(fn () => $this->service->reject($requisition, $this->company(), $this->user($request), $data['note']), 'status');
+        Toast::success("{$requisition->number} rejected.");
+
+        return back();
+    }
+
+    public function convert(Request $request, Requisition $requisition): RedirectResponse
+    {
+        $data = $request->validate(['vendor_id' => ['required', 'integer']]);
+        $po = $this->guard(fn () => $this->service->convert($requisition, $this->company(), $this->user($request), (int) $data['vendor_id']), 'vendor_id');
+        Toast::success("{$requisition->number} became {$po->number}.");
+
+        return back();
+    }
+
+    private function user(Request $request): User
+    {
+        return $request->user() ?? abort(401);
+    }
+}

@@ -3,7 +3,9 @@
 namespace App\Modules\Accounting;
 
 use App\Modules\Accounting\Listeners\PostStockMovementToLedger;
+use App\Modules\Accounting\Services\LedgerGateway;
 use App\Modules\Accounting\Services\StarterChart;
+use App\Modules\Foundation\Contracts\GeneralLedger;
 use App\Modules\Foundation\Events\StockMovementRecorded;
 use App\Modules\Foundation\Models\Company;
 use App\Modules\Foundation\Services\ModuleRegistry;
@@ -14,6 +16,11 @@ use Illuminate\Support\ServiceProvider;
 /** Chart of accounts and the general ledger. Statements, AP/AR and bank reconciliation join in later steps. */
 class AccountingServiceProvider extends ServiceProvider
 {
+    public function register(): void
+    {
+        $this->app->bind(GeneralLedger::class, LedgerGateway::class);
+    }
+
     public function boot(): void
     {
         $this->loadMigrationsFrom(__DIR__.'/Database/migrations');

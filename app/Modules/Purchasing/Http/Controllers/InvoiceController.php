@@ -1,0 +1,87 @@
+<?php
+
+namespace App\Modules\Purchasing\Http\Controllers;
+
+use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Modules\Foundation\Contracts\WithholdingRates;
+use App\Modules\Foundation\Http\Concerns\ResolvesCompany;
+use App\Modules\Foundation\Support\Toast;
+use App\Modules\Purchasing\Http\Concerns\ReportsRuleBreaks;
+use App\Modules\Purchasing\Models\PurchaseInvoice;
+use App\Modules\Purchasing\Models\PurchaseOrder;
+use App\Modules\Purchasing\Services\InvoiceService;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class InvoiceController extends Controller
+{
+    use ReportsRuleBreaks, ResolvesCompany;
+
+    public function __construct(private InvoiceService $service) {}
+
+    public function index(): Response
+    {
+        $company = $this->company();
+        $rates = app()->bound(WithholdingRates::class) ? app(WithholdingRates::class) : null;
+
+        $invoices = PurchaseInvoice::with(['vendor:id,name', 'order:id,number', 'lines.orderLine.product:id,sku,name'])->orderByDesc('id')->paginate(20);
+
+        return Inertia::render('purchasing/Invoices', [
+            'invoices' => $invoices->through(fn (PurchaseInvoice $i) => [
+                'id' => $i->id, 'invoice_no' => $i->vendor_invoice_no, 'vendor' => $i->vendor?->name, 'po' => $i->order?->number, 'date' => $i->invoice_date->toDateString(),
+                'due' => $i->due_date?->toDateString(), 'status' => $i->status, 'subtotal' => (string) $i->subtotal, 'vat' => (string) $i->vat, 'total' => (string) $i->total,
+                'ewt_rate' => (string) $i->ewt_rate, 'ewt' => (string) $i->ewt_amount, 'net' => (string) $i->net_payable, 'issues' => $i->match_issues ?? [], 'journal' => $i->journal_number,
+                'lines' => $i->lines->map(fn ($l) => ['sku' => $l->orderLine->product?->sku, 'quantity' => (string) $l->quantity, 'unit_price' => (string) $l->unit_price, 'amount' => (string) $l->amount]),
+            ]),
+            'invoiceable' => PurchaseOrder::with(['vendor:id,name,withholding_atc', 'lines.product:id,sku,name'])
+                ->whereIn('status', [PurchaseOrder::APPROVED, PurchaseOrder::PARTIALLY_RECEIVED, PurchaseOrder::RECEIVED])->orderBy('number')->get()
+                ->map(fn (PurchaseOrder $o) => [
+                    'id' => $o->id, 'number' => $o->number, 'vendor' => $o->vendor?->name,
+                    'ewt_rate' => $rates?->rateFor($company, $o->vendor?->withholding_atc),
+                    'lines' => $o->lines->map(fn ($l) => [
+                        'id' => $l->id, 'sku' => $l->product?->sku, 'name' => $l->product?->name, 'unit_price' => (string) $l->unit_price,
+                        'accepted' => (string) $l->accepted_quantity, 'invoiced' => (string) $l->invoiced_quantity,
+                        'billable' => bcsub((string) $l->accepted_quantity, (string) $l->invoiced_quantity, 4),
+                    ]),
+                ])->values(),
+            'today' => now($company->timezone)->toDateString(),
+        ]);
+    }
+
+    public function store(Request $request, PurchaseOrder $order): RedirectResponse
+    {
+        $data = $request->validate([
+            'invoice_no' => ['required', 'string', 'max:60'],
+            'date' => ['required', 'date'],
+            'ewt_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'lines' => ['required', 'array', 'min:1'],
+            'lines.*.line_id' => ['required', 'integer'],
+            'lines.*.quantity' => ['required', 'numeric', 'min:0', 'max:999999999'],
+            'lines.*.unit_price' => ['required', 'numeric', 'min:0', 'max:999999999'],
+        ]);
+        $invoice = $this->guard(fn () => $this->service->record(
+            $this->company(), $order, $data['invoice_no'], CarbonImmutable::parse($data['date']), array_values($data['lines']),
+            isset($data['ewt_rate']) ? (string) $data['ewt_rate'] : null, $this->user($request),
+        ), 'invoice_no');
+        Toast::success($invoice->status === PurchaseInvoice::POSTED ? "Invoice {$invoice->vendor_invoice_no} matched and posted." : "Invoice {$invoice->vendor_invoice_no} is on hold: it does not match the order and receipts.");
+
+        return back();
+    }
+
+    public function release(Request $request, PurchaseInvoice $invoice): RedirectResponse
+    {
+        $this->guard(fn () => $this->service->release($this->company(), $invoice, $this->user($request)), 'status');
+        Toast::success("Invoice {$invoice->vendor_invoice_no} released and posted.");
+
+        return back();
+    }
+
+    private function user(Request $request): User
+    {
+        return $request->user() ?? abort(401);
+    }
+}

@@ -5,6 +5,7 @@ use App\Modules\Contacts\ContactsServiceProvider;
 use App\Modules\Foundation\FoundationServiceProvider;
 use App\Modules\Inventory\InventoryServiceProvider;
 use App\Modules\Products\ProductsServiceProvider;
+use App\Modules\Purchasing\PurchasingServiceProvider;
 use App\Modules\Tax\TaxServiceProvider;
 use App\Providers\AppServiceProvider;
 use App\Providers\FortifyServiceProvider;
@@ -15,6 +16,7 @@ return [
     FoundationServiceProvider::class,
     ContactsServiceProvider::class,
     ProductsServiceProvider::class,
+    PurchasingServiceProvider::class,
     InventoryServiceProvider::class,
     AccountingServiceProvider::class,
     TaxServiceProvider::class,

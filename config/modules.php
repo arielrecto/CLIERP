@@ -11,7 +11,7 @@ return [
         ['key' => 'contacts', 'name' => 'Contacts', 'group' => 'Operations', 'requires' => []],
         ['key' => 'employees', 'name' => 'Employees', 'group' => 'Operations', 'requires' => []],
         ['key' => 'products', 'name' => 'Products', 'group' => 'Operations', 'requires' => []],
-        ['key' => 'purchasing', 'name' => 'Purchasing', 'group' => 'Operations', 'requires' => []],
+        ['key' => 'purchasing', 'name' => 'Purchasing', 'group' => 'Operations', 'requires' => ['contacts', 'products']],
         ['key' => 'sales', 'name' => 'Sales', 'group' => 'Operations', 'requires' => []],
         ['key' => 'inventory', 'name' => 'Inventory', 'group' => 'Operations', 'requires' => ['products']],
         ['key' => 'logistics', 'name' => 'Logistics', 'group' => 'Operations', 'requires' => []],
@@ -31,9 +31,9 @@ return [
 
     'default_roles' => [
         'Admin' => ['*'],
-        'Accountant' => ['foundation.periods.view', 'foundation.numbering.view', 'foundation.activity.view', 'foundation.payments.view', 'accounting.*', 'tax.*', 'contacts.*', 'inventory.stock.view', 'inventory.movements.view'],
-        'Purchasing' => ['foundation.payments.view', 'contacts.*', 'products.*'],
-        'Warehouse' => ['products.products.view', 'products.units.view', 'inventory.*'],
+        'Accountant' => ['foundation.periods.view', 'foundation.numbering.view', 'foundation.activity.view', 'foundation.payments.view', 'accounting.*', 'tax.*', 'contacts.*', 'inventory.stock.view', 'inventory.movements.view', 'purchasing.invoices.*', 'purchasing.orders.view', 'purchasing.receipts.view'],
+        'Purchasing' => ['foundation.payments.view', 'contacts.*', 'products.*', 'purchasing.requisitions.*', 'purchasing.orders.*', 'purchasing.receipts.*', 'purchasing.invoices.view', 'purchasing.invoices.create', 'purchasing.approvals.view', 'purchasing.approve.department', 'purchasing.approve.manager'],
+        'Warehouse' => ['products.products.view', 'products.units.view', 'inventory.*', 'purchasing.orders.view', 'purchasing.receipts.*'],
         'Sales' => ['foundation.payments.view', 'contacts.*', 'products.products.view'],
         'External auditor' => ['foundation.periods.view', 'foundation.activity.view', 'foundation.companies.view', '*.view'],
     ],

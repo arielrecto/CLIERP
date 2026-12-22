@@ -10,9 +10,9 @@ use App\Modules\Foundation\Models\Company;
 use App\Modules\Foundation\Services\CompanyModules;
 
 /**
- * Posts the stock movements that Inventory alone owns: opening balances and adjustments.
- * Receipts and issues are posted by the document that caused them (goods receipt, delivery), and a
- * transfer changes no total, so none of those are posted here.
+ * Keeps the GL inventory account equal to the stock ledger: opening balances, adjustments and goods
+ * receipts post here. A receipt's offset is "Other Payables" (goods received, not yet invoiced); the vendor
+ * invoice clears it. Issues are posted by Sales (cost of goods sold) and a transfer changes no total.
  *
  * Runs inside Inventory's transaction: if the journal cannot post, the stock movement is rolled back too.
  */
@@ -24,6 +24,9 @@ class PostStockMovementToLedger
 
     /** Opening stock is balanced against undivided surplus until the cooperative's opening entries say otherwise. */
     public const OPENING_OFFSET = '30400';
+
+    /** Goods received but not yet invoiced. Purchasing clears it when the vendor invoice posts. */
+    public const RECEIVED_NOT_INVOICED = '21290';
 
     public function __construct(private JournalPoster $poster, private CompanyModules $modules) {}
 
@@ -43,6 +46,7 @@ class PostStockMovementToLedger
         $offset = match ($event->kind) {
             'opening' => self::OPENING_OFFSET,
             'adjustment' => self::LOSS,
+            'receipt' => self::RECEIVED_NOT_INVOICED,
             default => null,
         };
         if ($offset === null) {
@@ -55,7 +59,11 @@ class PostStockMovementToLedger
 
         $this->poster->post($company, new JournalDraft(
             date: $event->date,
-            memo: ($event->kind === 'opening' ? 'Opening stock ' : 'Stock adjustment ').$event->reference,
+            memo: match ($event->kind) {
+                'opening' => 'Opening stock ',
+                'receipt' => 'Goods received ',
+                default => 'Stock adjustment ',
+            }.$event->reference,
             lines: $lines,
             source: 'stock_movement',
             idempotencyKey: "stock_movement:{$event->movementId}",

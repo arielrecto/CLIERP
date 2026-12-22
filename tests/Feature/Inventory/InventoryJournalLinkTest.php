@@ -62,18 +62,19 @@ class InventoryJournalLinkTest extends TestCase
         $this->assertSame(['225.00', '225.00', '0.00'], [$check['stock'], $check['gl'], $check['difference']]);
     }
 
-    public function test_receipts_issues_and_transfers_are_left_to_their_own_documents(): void
+    public function test_receipts_post_but_issues_and_transfers_are_left_alone(): void
     {
         [$company, $product, $wh, $d] = $this->stock(true);
         $ledger = app(StockLedger::class);
 
         $ledger->receive($company, $product, $wh, '10', '10', $d, 'GR-1');
+        $this->assertSame(1, JournalEntry::withoutGlobalScopes()->count(), 'goods received are accrued at once');
         $ledger->issue($company, $product, $wh, '2', $d, 'DR-1');
         $ledger->transfer($company, $product, $wh, $this->makeWarehouse($company), '3', $d);
 
-        $this->assertSame(0, JournalEntry::withoutGlobalScopes()->count());
+        $this->assertSame(1, JournalEntry::withoutGlobalScopes()->count());
         $check = app(InventoryReconciliation::class)->check($company);
-        $this->assertSame('80.00', $check['difference'], 'unposted receipts show up as a difference until Purchasing posts them');
+        $this->assertSame('-20.00', $check['difference'], 'the issue reduces stock; Sales posts its cost of goods sold later');
     }
 
     public function test_a_movement_is_rolled_back_when_its_journal_cannot_post(): void

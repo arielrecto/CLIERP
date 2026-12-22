@@ -39,10 +39,13 @@ class StarterChart
         '40330' => ['Sales Returns & Allowances', 'debit'],
         '40340' => ['Sales Discounts', 'debit'],
         '51000' => ['Cost of Goods Sold', 'debit'],
+        '51110' => ['Purchases', 'debit'],
         '51200' => ['Inventory Loss', 'debit'],
         '72210' => ['Salaries & Wages', 'debit'],
         '72260' => ['Commission Expenses', 'debit'],
         '72530' => ['Depreciation', 'debit'],
+        '73370' => ['Office Supplies', 'debit'],
+        '73520' => ['Miscellaneous Expense', 'debit'],
     ];
 
     public function seed(Company $company): void

@@ -2,15 +2,22 @@
 
 namespace App\Modules\Tax;
 
+use App\Modules\Foundation\Contracts\WithholdingRates;
 use App\Modules\Foundation\Models\Company;
 use App\Modules\Foundation\Services\ModuleRegistry;
 use App\Modules\Foundation\Support\ModuleDefinition;
 use App\Modules\Tax\Services\StarterTaxCodes;
+use App\Modules\Tax\Services\WithholdingLookup;
 use Illuminate\Support\ServiceProvider;
 
 /** Tax codes and the VAT calculator. Needs Accounting because every code can post to a ledger account. */
 class TaxServiceProvider extends ServiceProvider
 {
+    public function register(): void
+    {
+        $this->app->bind(WithholdingRates::class, WithholdingLookup::class);
+    }
+
     public function boot(): void
     {
         $this->loadMigrationsFrom(__DIR__.'/Database/migrations');
