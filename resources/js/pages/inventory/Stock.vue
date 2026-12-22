@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { ArrowLeftRight, PackagePlus, SlidersHorizontal } from '@lucide/vue';
+import { ArrowLeftRight, Boxes, PackagePlus, SlidersHorizontal, Warehouse } from '@lucide/vue';
 import { ref } from 'vue';
 import FormField from '@/components/foundation/FormField.vue';
+import KpiCard from '@/components/foundation/KpiCard.vue';
+import KpiRow from '@/components/foundation/KpiRow.vue';
 import NativeSelect from '@/components/foundation/NativeSelect.vue';
 import PageHeader from '@/components/foundation/PageHeader.vue';
 import Pagination from '@/components/foundation/Pagination.vue';
@@ -13,7 +15,7 @@ import { usePermissions } from '@/composables/usePermissions';
 import { formatMoney, label } from '@/lib/format';
 import type { Paginated } from '@/types';
 
-type Balance = { id: number; sku: string; name: string; unit: string | null; warehouse: string; warehouse_code: string; quantity: string; value: string; average_cost: string };
+type Balance = { id: number; sku: string; name: string; unit: string | null; warehouse: string; warehouse_code: string; quantity: string; value: string; average_cost: string; reserved: string; incoming: string };
 const props = defineProps<{
     filters: { q: string; warehouse: number | null }; balances: Paginated<Balance>; totalValue: string;
     products: { id: number; sku: string; name: string }[]; warehouses: { id: number; code: string; name: string; is_default: boolean }[]; reasons: string[]; today: string;
@@ -56,7 +58,10 @@ const titles = { opening: 'Opening stock', adjust: 'Adjust stock', transfer: 'Tr
             <Button v-if="can('inventory.stock.transfer')" data-testid="transfer-stock" @click="openAction('transfer')"><ArrowLeftRight /> Transfer</Button>
         </PageHeader>
 
-        <div class="rounded-2xl border bg-card p-4"><p class="text-sm text-muted-foreground">Total stock value</p><p class="text-2xl font-semibold tabular-nums" data-testid="total-value">{{ formatMoney(Number(totalValue)) }}</p></div>
+        <KpiRow>
+            <KpiCard testid="total-value" :value="formatMoney(Number(totalValue))" label="Total stock value" note="Weighted-average cost" :icon="Boxes" tone="pink" />
+            <KpiCard :value="String(balances.total)" label="Item and warehouse lines" :icon="Warehouse" />
+        </KpiRow>
 
         <form class="flex flex-wrap gap-2" role="search" @submit.prevent="run">
             <Input v-model="q" class="max-w-xs" placeholder="Search item" aria-label="Search stock" />
@@ -65,15 +70,15 @@ const titles = { opening: 'Opening stock', adjust: 'Adjust stock', transfer: 'Tr
         </form>
 
         <div class="overflow-x-auto rounded-2xl border bg-card">
-            <table class="w-full min-w-[720px] text-sm">
-                <thead class="border-b text-left text-muted-foreground"><tr><th class="p-3 font-medium">Item</th><th class="p-3 font-medium">Warehouse</th><th class="p-3 text-right font-medium">On hand</th><th class="p-3 text-right font-medium">Average cost</th><th class="p-3 text-right font-medium">Value</th></tr></thead>
+            <table class="w-full min-w-[960px] text-sm">
+                <thead class="border-b text-left text-muted-foreground"><tr><th class="p-3 font-medium">Item</th><th class="p-3 font-medium">Warehouse</th><th class="p-3 text-right font-medium">On hand</th><th class="p-3 text-right font-medium">Reserved</th><th class="p-3 text-right font-medium">Available</th><th class="p-3 text-right font-medium">Incoming</th><th class="p-3 text-right font-medium">Average cost</th><th class="p-3 text-right font-medium">Value</th></tr></thead>
                 <tbody>
                     <tr v-for="b in balances.data" :key="b.id" class="border-b last:border-0" :data-testid="`stock-${b.sku}-${b.warehouse_code}`">
                         <td class="p-3"><span class="font-medium">{{ b.name }}</span><span class="block font-mono text-xs text-muted-foreground">{{ b.sku }}</span></td>
                         <td class="p-3">{{ b.warehouse }}</td>
-                        <td class="p-3 text-right tabular-nums">{{ qty(b.quantity) }} {{ b.unit }}</td><td class="p-3 text-right tabular-nums">{{ formatMoney(Number(b.average_cost)) }}</td><td class="p-3 text-right tabular-nums">{{ formatMoney(Number(b.value)) }}</td>
+                        <td class="p-3 text-right tabular-nums">{{ qty(b.quantity) }} {{ b.unit }}</td><td class="p-3 text-right tabular-nums" :class="Number(b.reserved) > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-muted-foreground'" :data-testid="`reserved-${b.sku}`">{{ qty(b.reserved) }}</td><td class="p-3 text-right font-medium tabular-nums" :data-testid="`available-${b.sku}`">{{ qty(String(Number(b.quantity) - Number(b.reserved))) }}</td><td class="p-3 text-right tabular-nums" :class="Number(b.incoming) > 0 ? 'text-primary' : 'text-muted-foreground'">{{ qty(b.incoming) }}</td><td class="p-3 text-right tabular-nums">{{ formatMoney(Number(b.average_cost)) }}</td><td class="p-3 text-right tabular-nums">{{ formatMoney(Number(b.value)) }}</td>
                     </tr>
-                    <tr v-if="!balances.data.length"><td colspan="5" class="p-6 text-center text-muted-foreground">No stock on hand. Enter opening stock to begin.</td></tr>
+                    <tr v-if="!balances.data.length"><td colspan="8" class="p-6 text-center text-muted-foreground">No stock on hand. Enter opening stock to begin.</td></tr>
                 </tbody>
             </table>
         </div>

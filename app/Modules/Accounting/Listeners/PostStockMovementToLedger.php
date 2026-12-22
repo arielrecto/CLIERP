@@ -12,7 +12,7 @@ use App\Modules\Foundation\Services\CompanyModules;
 /**
  * Keeps the GL inventory account equal to the stock ledger: opening balances, adjustments and goods
  * receipts post here. A receipt's offset is "Other Payables" (goods received, not yet invoiced); the vendor
- * invoice clears it. Issues are posted by Sales (cost of goods sold) and a transfer changes no total.
+ * invoice clears it. A delivery posts the cost of sales. A plain issue and a transfer post nothing.
  *
  * Runs inside Inventory's transaction: if the journal cannot post, the stock movement is rolled back too.
  */
@@ -27,6 +27,8 @@ class PostStockMovementToLedger
 
     /** Goods received but not yet invoiced. Purchasing clears it when the vendor invoice posts. */
     public const RECEIVED_NOT_INVOICED = '21290';
+
+    public const COST_OF_SALES = '51000';
 
     public function __construct(private JournalPoster $poster, private CompanyModules $modules) {}
 
@@ -46,7 +48,8 @@ class PostStockMovementToLedger
         $offset = match ($event->kind) {
             'opening' => self::OPENING_OFFSET,
             'adjustment' => self::LOSS,
-            'receipt' => self::RECEIVED_NOT_INVOICED,
+            'receipt', 'vendor_return' => self::RECEIVED_NOT_INVOICED,
+            'delivery' => self::COST_OF_SALES,
             default => null,
         };
         if ($offset === null) {
@@ -62,6 +65,8 @@ class PostStockMovementToLedger
             memo: match ($event->kind) {
                 'opening' => 'Opening stock ',
                 'receipt' => 'Goods received ',
+                'vendor_return' => 'Goods returned to vendor ',
+                'delivery' => 'Cost of goods delivered ',
                 default => 'Stock adjustment ',
             }.$event->reference,
             lines: $lines,

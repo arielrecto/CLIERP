@@ -217,4 +217,25 @@ class PurchasingPagesTest extends TestCase
         $this->actingAs($admin)->get('/purchasing/orders')->assertNotFound();
         $this->actingAs($admin)->post('/purchasing/requisitions', [])->assertNotFound();
     }
+
+    public function test_the_overview_and_dashboard_report_purchasing_figures(): void
+    {
+        [$company, $user, $product, $vendor] = $this->setUpCompany();
+        $this->actingAs($user)->post('/purchasing/orders', $this->orderBody($product, $vendor))->assertSessionHasNoErrors();
+        $po = PurchaseOrder::firstOrFail();
+        $this->actingAs($user)->post("/purchasing/orders/{$po->id}/submit")->assertSessionHasNoErrors();
+
+        $this->actingAs($user)->get('/purchasing')->assertInertia(fn (Assert $p) => $p
+            ->component('purchasing/Overview')->where('flow.forApproval', 1)->has('recent', 1));
+        $this->actingAs($user)->get('/dashboard')->assertInertia(fn (Assert $p) => $p
+            ->component('Dashboard')->has('kpis')->has('attention', 1)->where('attention.0.status', 'for_approval'));
+    }
+
+    public function test_the_overview_is_hidden_when_purchasing_is_off(): void
+    {
+        $company = $this->makeCompany();
+        $this->enableModules($company, 'contacts', 'products');
+
+        $this->actingAs($this->userWithRole($company))->get('/purchasing')->assertNotFound();
+    }
 }

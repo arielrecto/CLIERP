@@ -1,13 +1,35 @@
 <?php
 
+use App\Modules\Purchasing\Http\Controllers\AgreementController;
 use App\Modules\Purchasing\Http\Controllers\ApprovalRuleController;
 use App\Modules\Purchasing\Http\Controllers\InvoiceController;
 use App\Modules\Purchasing\Http\Controllers\OrderController;
+use App\Modules\Purchasing\Http\Controllers\OverviewController;
+use App\Modules\Purchasing\Http\Controllers\PerformanceController;
 use App\Modules\Purchasing\Http\Controllers\ReceiptController;
 use App\Modules\Purchasing\Http\Controllers\RequisitionController;
+use App\Modules\Purchasing\Http\Controllers\ReturnController;
+use App\Modules\Purchasing\Http\Controllers\RfqController;
+use App\Modules\Purchasing\Http\Controllers\VendorController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['web', 'auth', 'verified', 'module:purchasing'])->prefix('purchasing')->name('purchasing.')->group(function () {
+    Route::get('/', OverviewController::class)->middleware('can:purchasing.orders.view')->name('overview');
+
+    Route::get('vendors', VendorController::class)->middleware('can:purchasing.vendors.view')->name('vendors.index');
+    Route::get('performance', PerformanceController::class)->middleware('can:purchasing.performance.view')->name('performance.index');
+
+    Route::get('agreements', [AgreementController::class, 'index'])->middleware('can:purchasing.agreements.view')->name('agreements.index');
+    Route::post('agreements', [AgreementController::class, 'store'])->middleware('can:purchasing.agreements.manage')->name('agreements.store');
+    Route::post('agreements/{agreement}/toggle', [AgreementController::class, 'toggle'])->middleware('can:purchasing.agreements.manage')->name('agreements.toggle');
+    Route::get('agreements/{agreement}/check', [AgreementController::class, 'check'])->middleware('can:purchasing.agreements.view')->name('agreements.check');
+
+    Route::get('rfqs', [RfqController::class, 'index'])->middleware('can:purchasing.rfqs.view')->name('rfqs.index');
+    Route::post('rfqs', [RfqController::class, 'store'])->middleware('can:purchasing.rfqs.manage')->name('rfqs.store');
+    Route::post('rfqs/{rfq}/quotations/{quotation}', [RfqController::class, 'quote'])->middleware('can:purchasing.rfqs.manage')->name('rfqs.quote');
+    Route::post('rfqs/{rfq}/quotations/{quotation}/award', [RfqController::class, 'award'])->middleware(['can:purchasing.rfqs.manage', 'can:purchasing.orders.create'])->name('rfqs.award');
+    Route::post('rfqs/{rfq}/close', [RfqController::class, 'close'])->middleware('can:purchasing.rfqs.manage')->name('rfqs.close');
+
     Route::get('requisitions', [RequisitionController::class, 'index'])->middleware('can:purchasing.requisitions.view')->name('requisitions.index');
     Route::post('requisitions', [RequisitionController::class, 'store'])->middleware('can:purchasing.requisitions.create')->name('requisitions.store');
     Route::post('requisitions/{requisition}/submit', [RequisitionController::class, 'submit'])->middleware('can:purchasing.requisitions.create')->name('requisitions.submit');
@@ -28,6 +50,11 @@ Route::middleware(['web', 'auth', 'verified', 'module:purchasing'])->prefix('pur
     Route::get('invoices', [InvoiceController::class, 'index'])->middleware('can:purchasing.invoices.view')->name('invoices.index');
     Route::post('orders/{order}/invoices', [InvoiceController::class, 'store'])->middleware('can:purchasing.invoices.create')->name('invoices.store');
     Route::post('invoices/{invoice}/release', [InvoiceController::class, 'release'])->middleware('can:purchasing.invoices.override')->name('invoices.release');
+
+    Route::get('returns', [ReturnController::class, 'index'])->middleware('can:purchasing.returns.view')->name('returns.index');
+    Route::post('orders/{order}/returns', [ReturnController::class, 'store'])->middleware('can:purchasing.returns.create')->name('returns.store');
+    Route::post('returns/{return}/approve', [ReturnController::class, 'approve'])->middleware('can:purchasing.returns.approve')->name('returns.approve');
+    Route::post('returns/{return}/reject', [ReturnController::class, 'reject'])->middleware('can:purchasing.returns.approve')->name('returns.reject');
 
     Route::get('approvals', [ApprovalRuleController::class, 'index'])->middleware('can:purchasing.approvals.view')->name('approvals.index');
     Route::put('approvals/{rule}', [ApprovalRuleController::class, 'update'])->middleware('can:purchasing.approvals.configure')->name('approvals.update');

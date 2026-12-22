@@ -2,11 +2,15 @@
 
 namespace App\Modules\Purchasing;
 
+use App\Models\User;
+use App\Modules\Foundation\Contracts\IncomingGoods;
 use App\Modules\Foundation\Models\Company;
 use App\Modules\Foundation\Services\ModuleRegistry;
 use App\Modules\Foundation\Support\ModuleDefinition;
 use App\Modules\Purchasing\Services\ApprovalPolicy;
+use App\Modules\Purchasing\Services\DashboardWidgets;
 use App\Modules\Purchasing\Services\DefaultApprovalRules;
+use App\Modules\Purchasing\Services\ExpectedReceipts;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -15,6 +19,11 @@ use Illuminate\Support\ServiceProvider;
  */
 class PurchasingServiceProvider extends ServiceProvider
 {
+    public function register(): void
+    {
+        $this->app->bind(IncomingGoods::class, ExpectedReceipts::class);
+    }
+
     public function boot(): void
     {
         $this->loadMigrationsFrom(__DIR__.'/Database/migrations');
@@ -26,10 +35,16 @@ class PurchasingServiceProvider extends ServiceProvider
             group: 'Operations',
             icon: 'shopping-cart',
             navigation: [
+                ['title' => 'Overview', 'icon' => 'shopping-cart', 'href' => '/purchasing', 'permission' => 'purchasing.orders.view'],
+                ['title' => 'Vendors', 'icon' => 'contact', 'href' => '/purchasing/vendors', 'permission' => 'purchasing.vendors.view'],
+                ['title' => 'Agreements', 'icon' => 'scale', 'href' => '/purchasing/agreements', 'permission' => 'purchasing.agreements.view'],
                 ['title' => 'Requisitions', 'icon' => 'clipboard-list', 'href' => '/purchasing/requisitions', 'permission' => 'purchasing.requisitions.view'],
+                ['title' => 'RFQs and quotations', 'icon' => 'file-question', 'href' => '/purchasing/rfqs', 'permission' => 'purchasing.rfqs.view'],
                 ['title' => 'Purchase orders', 'icon' => 'shopping-cart', 'href' => '/purchasing/orders', 'permission' => 'purchasing.orders.view'],
                 ['title' => 'Goods receipts', 'icon' => 'package-check', 'href' => '/purchasing/receipts', 'permission' => 'purchasing.receipts.view'],
                 ['title' => 'Purchase invoices', 'icon' => 'receipt', 'href' => '/purchasing/invoices', 'permission' => 'purchasing.invoices.view'],
+                ['title' => 'Returns', 'icon' => 'undo', 'href' => '/purchasing/returns', 'permission' => 'purchasing.returns.view'],
+                ['title' => 'Vendor performance', 'icon' => 'gauge', 'href' => '/purchasing/performance', 'permission' => 'purchasing.performance.view'],
                 ['title' => 'Approvals', 'icon' => 'badge-check', 'href' => '/purchasing/approvals', 'permission' => 'purchasing.approvals.view'],
             ],
             permissions: [
@@ -38,10 +53,14 @@ class PurchasingServiceProvider extends ServiceProvider
                 'purchasing.receipts.view', 'purchasing.receipts.create',
                 'purchasing.invoices.view', 'purchasing.invoices.create', 'purchasing.invoices.override',
                 'purchasing.approvals.view', 'purchasing.approvals.configure',
+                'purchasing.vendors.view', 'purchasing.agreements.view', 'purchasing.agreements.manage',
+                'purchasing.rfqs.view', 'purchasing.rfqs.manage', 'purchasing.returns.view', 'purchasing.returns.create', 'purchasing.returns.approve', 'purchasing.performance.view',
                 ...array_keys(ApprovalPolicy::TIERS),
             ],
             requires: ['contacts', 'products'],
             onEnable: fn (Company $company) => $this->app->make(DefaultApprovalRules::class)->seed($company),
+            dashboard: fn (Company $company, User $user) => $this->app->make(DashboardWidgets::class)->for($company, $user),
+            dashboardPermission: 'purchasing.orders.view',
         ));
     }
 }

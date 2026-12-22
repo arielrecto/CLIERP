@@ -2,7 +2,9 @@
 
 namespace App\Modules\Accounting;
 
+use App\Models\User;
 use App\Modules\Accounting\Listeners\PostStockMovementToLedger;
+use App\Modules\Accounting\Services\DashboardWidgets;
 use App\Modules\Accounting\Services\LedgerGateway;
 use App\Modules\Accounting\Services\StarterChart;
 use App\Modules\Foundation\Contracts\GeneralLedger;
@@ -45,6 +47,8 @@ class AccountingServiceProvider extends ServiceProvider
                 'accounting.ledger.view',
             ],
             onEnable: fn (Company $company) => $this->app->make(StarterChart::class)->seed($company),
+            dashboard: fn (Company $company, User $user) => $this->app->make(DashboardWidgets::class)->for($company, $user),
+            dashboardPermission: 'accounting.ledger.view',
         ));
     }
 }

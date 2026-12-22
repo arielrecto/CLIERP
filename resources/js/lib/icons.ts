@@ -1,4 +1,4 @@
-import { ArrowLeftRight, BadgeCheck, ClipboardList, PackageCheck, Receipt, ShoppingCart, Banknote, Blocks, BookOpen, BookText, Box, Boxes, Building2, CalendarRange, Contact, Hash, History, Landmark, Package, Percent, Ruler, Scale, ShieldCheck, Users, Wallet, Warehouse } from '@lucide/vue';
+import { ArrowLeftRight, BadgeCheck, ClipboardList, PackageCheck, Receipt, ShoppingCart, Banknote, Blocks, BookOpen, BookText, Box, Boxes, Building2, CalendarRange, Contact, FileQuestion, Gauge, Hash, History, MapPin, Truck, CalendarDays, Undo2, RefreshCw, ClipboardCheck, TrendingDown, Landmark, Package, Percent, Ruler, Scale, ShieldCheck, Users, Wallet, Warehouse } from '@lucide/vue';
 import type { LucideIcon } from '@lucide/vue';
 
 /** Modules name icons as plain strings in PHP; this maps them to components. Unknown names fall back to a box. */
@@ -13,6 +13,15 @@ const icons: Record<string, LucideIcon> = {
     wallet: Wallet,
     banknote: Banknote,
     contact: Contact,
+    'file-question': FileQuestion,
+    gauge: Gauge,
+    undo: Undo2,
+    'map-pin': MapPin,
+    truck: Truck,
+    'calendar-days': CalendarDays,
+    'refresh-cw': RefreshCw,
+    'clipboard-check': ClipboardCheck,
+    'trending-down': TrendingDown,
     package: Package,
     ruler: Ruler,
     landmark: Landmark,

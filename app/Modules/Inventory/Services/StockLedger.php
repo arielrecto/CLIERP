@@ -24,7 +24,7 @@ use Illuminate\Support\Str;
  */
 class StockLedger
 {
-    public function __construct(private PeriodGuard $periods, private DocumentNumberGenerator $numbers) {}
+    public function __construct(private PeriodGuard $periods, private DocumentNumberGenerator $numbers, private BinService $bins) {}
 
     /**
      * @param  numeric-string  $quantity  base units, greater than zero
@@ -48,6 +48,26 @@ class StockLedger
     public function issue(Company $company, Product $product, Warehouse $warehouse, string $quantity, CarbonImmutable $date, string $reference, ?User $user = null, ?string $key = null): StockMovement
     {
         return $this->write($company, $product, $warehouse, $date, 'issue', bcmul($this->positive($quantity), '-1', 4), null, $reference, $user, key: $key);
+    }
+
+    /**
+     * Goods sent back to a vendor, valued at average cost like any other removal.
+     *
+     * @param  numeric-string  $quantity
+     */
+    public function returnToVendor(Company $company, Product $product, Warehouse $warehouse, string $quantity, CarbonImmutable $date, string $reference, ?User $user = null, ?string $key = null): StockMovement
+    {
+        return $this->write($company, $product, $warehouse, $date, 'vendor_return', bcmul($this->positive($quantity), '-1', 4), null, $reference, $user, key: $key);
+    }
+
+    /**
+     * Goods handed to a customer on a delivery, valued at average cost like any other removal.
+     *
+     * @param  numeric-string  $quantity
+     */
+    public function deliver(Company $company, Product $product, Warehouse $warehouse, string $quantity, CarbonImmutable $date, string $reference, ?User $user = null, ?string $key = null): StockMovement
+    {
+        return $this->write($company, $product, $warehouse, $date, 'delivery', bcmul($this->positive($quantity), '-1', 4), null, $reference, $user, key: $key);
     }
 
     /**
@@ -143,6 +163,9 @@ class StockLedger
             $newQuantity = bcadd($onHand, $quantity, 4);
             $newValue = bcadd($stockValue, $value, 2);
             $balance->forceFill(['quantity' => $newQuantity, 'value' => $newValue])->save();
+            if (! $inbound) {
+                $this->bins->trim($company, $product, $warehouse);
+            }
 
             $movement = StockMovement::create([
                 'company_id' => $company->id, 'product_id' => $product->id, 'warehouse_id' => $warehouse->id,

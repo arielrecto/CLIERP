@@ -30,7 +30,7 @@ class StockMovement extends Model
 {
     use BelongsToCompany;
 
-    public const TYPES = ['opening', 'receipt', 'issue', 'transfer_in', 'transfer_out', 'adjustment'];
+    public const TYPES = ['opening', 'receipt', 'issue', 'vendor_return', 'delivery', 'transfer_in', 'transfer_out', 'adjustment'];
 
     public const REASONS = ['count_variance', 'damage', 'spoilage', 'expired', 'theft', 'found', 'correction', 'other'];
 

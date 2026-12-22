@@ -4,6 +4,7 @@ use App\Modules\Accounting\AccountingServiceProvider;
 use App\Modules\Contacts\ContactsServiceProvider;
 use App\Modules\Foundation\FoundationServiceProvider;
 use App\Modules\Inventory\InventoryServiceProvider;
+use App\Modules\Logistics\LogisticsServiceProvider;
 use App\Modules\Products\ProductsServiceProvider;
 use App\Modules\Purchasing\PurchasingServiceProvider;
 use App\Modules\Tax\TaxServiceProvider;
@@ -18,6 +19,7 @@ return [
     ProductsServiceProvider::class,
     PurchasingServiceProvider::class,
     InventoryServiceProvider::class,
+    LogisticsServiceProvider::class,
     AccountingServiceProvider::class,
     TaxServiceProvider::class,
 ];

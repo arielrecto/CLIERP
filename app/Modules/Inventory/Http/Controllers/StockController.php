@@ -11,6 +11,7 @@ use App\Modules\Inventory\Models\StockBalance;
 use App\Modules\Inventory\Models\StockMovement;
 use App\Modules\Inventory\Models\Warehouse;
 use App\Modules\Inventory\Services\StockException;
+use App\Modules\Inventory\Services\StockFlow;
 use App\Modules\Inventory\Services\StockLedger;
 use App\Modules\Products\Models\Product;
 use Carbon\CarbonImmutable;
@@ -27,7 +28,7 @@ class StockController extends Controller
 {
     use ResolvesCompany;
 
-    public function __construct(private StockLedger $ledger) {}
+    public function __construct(private StockLedger $ledger, private StockFlow $flow) {}
 
     public function index(Request $request): Response
     {
@@ -41,12 +42,16 @@ class StockController extends Controller
             ->when($q !== '', fn (Builder $w) => $w->whereHas('product', fn (Builder $p) => $p->where('sku', 'like', "%{$q}%")->orWhere('name', 'like', "%{$q}%")))
             ->orderBy('product_id')->orderBy('warehouse_id')->paginate(25)->withQueryString();
 
+        $reserved = $this->flow->outgoingByProductWarehouse($company);
+        $incoming = $this->flow->incomingByProduct($company);
+
         return Inertia::render('inventory/Stock', [
             'filters' => ['q' => $q, 'warehouse' => $warehouse],
             'balances' => $balances->through(fn (StockBalance $b) => [
                 'id' => $b->id, 'sku' => $b->product?->sku, 'name' => $b->product?->name, 'unit' => $b->product?->baseUnit?->abbreviation,
                 'warehouse' => $b->warehouse?->name, 'warehouse_code' => $b->warehouse?->code,
                 'quantity' => (string) $b->quantity, 'value' => (string) $b->value,
+                'reserved' => $reserved[$b->product_id.':'.$b->warehouse_id] ?? '0.0000', 'incoming' => $incoming[$b->product_id] ?? '0.0000',
                 'average_cost' => bccomp((string) $b->quantity, '0', 4) > 0 ? bcdiv((string) $b->value, (string) $b->quantity, 4) : '0.0000',
             ]),
             'totalValue' => number_format(round((float) StockBalance::when($warehouse, fn (Builder $w) => $w->where('warehouse_id', $warehouse))->sum('value'), 2), 2, '.', ''),

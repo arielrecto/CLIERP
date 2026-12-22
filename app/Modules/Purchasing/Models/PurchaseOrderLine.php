@@ -20,19 +20,20 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property numeric-string $tax
  * @property numeric-string $accepted_quantity
  * @property numeric-string $invoiced_quantity
+ * @property numeric-string $returned_quantity
  */
 class PurchaseOrderLine extends Model
 {
     protected $fillable = [
         'purchase_order_id', 'product_id', 'quantity', 'unit_id', 'factor', 'unit_price', 'tax_rate', 'amount', 'tax',
-        'accepted_quantity', 'invoiced_quantity',
+        'accepted_quantity', 'invoiced_quantity', 'returned_quantity',
     ];
 
     protected function casts(): array
     {
         return [
             'quantity' => 'decimal:4', 'factor' => 'decimal:4', 'unit_price' => 'decimal:4', 'tax_rate' => 'decimal:4',
-            'amount' => 'decimal:2', 'tax' => 'decimal:2', 'accepted_quantity' => 'decimal:4', 'invoiced_quantity' => 'decimal:4',
+            'amount' => 'decimal:2', 'tax' => 'decimal:2', 'accepted_quantity' => 'decimal:4', 'invoiced_quantity' => 'decimal:4', 'returned_quantity' => 'decimal:4',
         ];
     }
 

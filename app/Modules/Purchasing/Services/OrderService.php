@@ -21,7 +21,7 @@ class OrderService
         if (! $vendor || ! $vendor->is_vendor || ! $vendor->is_active) {
             throw new PurchasingException('Choose an active vendor.');
         }
-        $rows = $this->lines->build($company, (array) $data['lines']);
+        $rows = $this->lines->build($company, (array) $data['lines'], true, $vendor->id, (string) $data['order_date']);
 
         return DB::transaction(function () use ($company, $user, $data, $vendor, $rows) {
             $subtotal = array_reduce($rows, fn (string $s, array $r) => bcadd($s, $r['amount'], 2), '0.00');

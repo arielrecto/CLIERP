@@ -2,12 +2,16 @@
 
 namespace App\Modules\Foundation;
 
+use App\Modules\Foundation\Contracts\IncomingGoods;
+use App\Modules\Foundation\Contracts\StockReservations;
 use App\Modules\Foundation\Http\Middleware\EnsureModuleEnabled;
 use App\Modules\Foundation\Listeners\LogAuthEvents;
 use App\Modules\Foundation\Services\CurrentCompany;
 use App\Modules\Foundation\Services\ModuleRegistry;
 use App\Modules\Foundation\Services\PermissionChecker;
 use App\Modules\Foundation\Support\ModuleDefinition;
+use App\Modules\Foundation\Support\NoIncomingGoods;
+use App\Modules\Foundation\Support\NoStockReservations;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Auth\Events\Login;
@@ -40,6 +44,9 @@ class FoundationServiceProvider extends ServiceProvider
         $this->app->singleton(ModuleRegistry::class);
         $this->app->scoped(CurrentCompany::class);
         $this->app->scoped(PermissionChecker::class);
+        // Stand-ins so a module that reads these works alone; the module that supplies them rebinds.
+        $this->app->bind(IncomingGoods::class, NoIncomingGoods::class);
+        $this->app->bind(StockReservations::class, NoStockReservations::class);
     }
 
     public function boot(Router $router): void

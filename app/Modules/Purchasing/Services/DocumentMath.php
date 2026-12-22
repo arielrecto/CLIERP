@@ -31,4 +31,19 @@ final class DocumentMath
 
         return bcadd(bcadd($n, $adjust, 8), '0', 2);
     }
+
+    /**
+     * A user-supplied number as an exact decimal string.
+     *
+     * @return numeric-string
+     */
+    public static function decimal(mixed $value, int $scale = 4): string
+    {
+        $s = is_scalar($value) ? (string) $value : '';
+        if (! is_numeric($s)) {
+            throw new PurchasingException('Quantities and prices must be numbers.');
+        }
+
+        return bcadd($s, '0', $scale);
+    }
 }

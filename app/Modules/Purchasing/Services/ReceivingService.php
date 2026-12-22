@@ -92,7 +92,7 @@ class ReceivingService
     }
 
     /** With Inventory on a warehouse is required (the default one if none is chosen); without it there is none. */
-    private function resolveWarehouse(Company $company, ?int $warehouseId): ?int
+    public function resolveWarehouse(Company $company, ?int $warehouseId): ?int
     {
         if (! app()->bound(WarehouseDirectory::class) || ! app(WarehouseDirectory::class)->enabledFor($company)) {
             return null;

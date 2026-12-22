@@ -70,7 +70,7 @@ class OrderController extends Controller
             'lines' => ['required', 'array', 'min:1'],
             'lines.*.product_id' => ['required', 'integer'],
             'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'],
-            'lines.*.unit_price' => ['required', 'numeric', 'min:0', 'max:999999999'],
+            'lines.*.unit_price' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
             'lines.*.tax_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
         ]);
         $po = $this->guard(fn () => $this->service->create($this->company(), $this->user($request), $data));
