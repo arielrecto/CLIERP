@@ -41,7 +41,7 @@ class InvoiceService
 
         return DB::transaction(function () use ($company, $user, $order, $date, $rows, $customer, $days) {
             $invoice = SalesInvoice::withoutGlobalScopes()->create([
-                'company_id' => $company->id, 'number' => $this->numbers->next($company, 'SI', $date), 'contact_id' => $customer->id, 'sales_order_id' => $order->id,
+                'company_id' => $company->id, 'number' => $this->numbers->next($company, 'SI', $date), 'contact_id' => $customer->id, 'salesperson_id' => $order->salesperson_id, 'sales_order_id' => $order->id,
                 'invoice_date' => $date->toDateString(), 'due_date' => $date->addDays($days)->toDateString(), 'status' => SalesInvoice::DRAFT,
                 ...SalesMath::totals($rows), 'paid_amount' => '0', 'credited_amount' => '0', 'created_by' => $user->id,
             ]);

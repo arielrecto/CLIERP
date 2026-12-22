@@ -53,7 +53,7 @@ class ChartOfAccountsTest extends TestCase
         [, $admin] = $this->setUpCompany();
 
         $this->actingAs($admin)->get('/accounting/accounts')->assertInertia(fn (Assert $p) => $p
-            ->component('accounting/ChartOfAccounts')->where('coaVersion', 'starter-unconfirmed')->has('classes', 8)->has('accounts', 30));
+            ->component('accounting/ChartOfAccounts')->where('coaVersion', 'starter-unconfirmed')->has('classes', 8)->has('accounts', 40));
     }
 
     public function test_class_comes_from_the_first_digit_and_balance_defaults_by_class(): void

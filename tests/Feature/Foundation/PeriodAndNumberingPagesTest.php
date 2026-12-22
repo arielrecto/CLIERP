@@ -47,7 +47,7 @@ class PeriodAndNumberingPagesTest extends TestCase
         $year = now('Asia/Manila')->year;
 
         $this->actingAs($admin)->get(route('foundation.numbering.index'))->assertInertia(fn (Assert $p) => $p
-            ->has('sequences', 18)
+            ->has('sequences', 19)
             ->where('sequences', fn ($rows) => collect($rows)->firstWhere('prefix', 'PO')['next'] === sprintf('PO-%d-0003', $year)));
     }
 }

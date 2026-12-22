@@ -14,6 +14,7 @@ use Illuminate\Support\Carbon;
  * @property int $company_id
  * @property string $number
  * @property int $contact_id
+ * @property int|null $salesperson_id
  * @property int|null $quotation_id
  * @property Carbon $order_date
  * @property Carbon|null $delivery_date
@@ -43,7 +44,7 @@ class SalesOrder extends Model
     public const OPEN = [self::APPROVED, self::PARTIALLY_DELIVERED];
 
     protected $fillable = [
-        'company_id', 'number', 'contact_id', 'quotation_id', 'order_date', 'delivery_date', 'warehouse_id', 'status', 'delivery_address',
+        'company_id', 'number', 'contact_id', 'salesperson_id', 'quotation_id', 'order_date', 'delivery_date', 'warehouse_id', 'status', 'delivery_address',
         'subtotal', 'tax_total', 'total', 'notes', 'created_by', 'approved_by', 'approved_at',
     ];
 

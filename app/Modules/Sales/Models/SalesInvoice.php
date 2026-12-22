@@ -14,6 +14,7 @@ use Illuminate\Support\Carbon;
  * @property int $company_id
  * @property string $number
  * @property int $contact_id
+ * @property int|null $salesperson_id
  * @property int|null $sales_order_id
  * @property Carbon $invoice_date
  * @property Carbon $due_date
@@ -35,7 +36,7 @@ class SalesInvoice extends Model
     public const POSTED = 'posted';
 
     protected $fillable = [
-        'company_id', 'number', 'contact_id', 'sales_order_id', 'invoice_date', 'due_date', 'status', 'subtotal', 'tax_total', 'total',
+        'company_id', 'number', 'contact_id', 'salesperson_id', 'sales_order_id', 'invoice_date', 'due_date', 'status', 'subtotal', 'tax_total', 'total',
         'paid_amount', 'credited_amount', 'journal_number', 'notes', 'created_by',
     ];
 

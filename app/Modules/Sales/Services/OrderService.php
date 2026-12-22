@@ -52,7 +52,7 @@ class OrderService
 
         return DB::transaction(function () use ($company, $user, $customer, $data, $rows, $warehouseId) {
             $order = SalesOrder::withoutGlobalScopes()->create([
-                'company_id' => $company->id, 'number' => $this->numbers->next($company, 'SO'), 'contact_id' => $customer->id,
+                'company_id' => $company->id, 'number' => $this->numbers->next($company, 'SO'), 'contact_id' => $customer->id, 'salesperson_id' => $data['salesperson_id'] ?? null,
                 'quotation_id' => $data['quotation_id'] ?? null, 'order_date' => $data['order_date'], 'delivery_date' => $data['delivery_date'] ?? null,
                 'warehouse_id' => $warehouseId, 'status' => SalesOrder::DRAFT, 'delivery_address' => $data['delivery_address'] ?? null,
                 ...SalesMath::totals($rows), 'notes' => $data['notes'] ?? null, 'created_by' => $user->id,

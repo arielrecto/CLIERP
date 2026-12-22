@@ -57,7 +57,7 @@ class FinancialStatements
         $sections = ['assets' => [], 'liabilities' => [], 'equity' => []];
         $totals = ['assets' => '0.00', 'liabilities' => '0.00', 'equity' => '0.00'];
         $earnings = '0.00';
-        foreach ($this->movement($company, null, $asOf) as $m) {
+        foreach ($this->movement($company, null, $asOf, true) as $m) {
             $class = $m['account']->class;
             if ($class >= 4) {
                 $earnings = bcadd($earnings, bcsub($m['credit'], $m['debit'], 2), 2);
@@ -125,9 +125,13 @@ class FinancialStatements
      *
      * @return list<array{account: Account, debit: numeric-string, credit: numeric-string}>
      */
-    private function movement(Company $company, ?CarbonInterface $from, CarbonInterface $to): array
+    private function movement(Company $company, ?CarbonInterface $from, CarbonInterface $to, bool $withClosing = false): array
     {
         $q = JournalLine::withoutGlobalScopes()->where('company_id', $company->id)->whereDate('entry_date', '<=', $to);
+        if (! $withClosing) {
+            // The year-end entry moves profit into equity; the income statement and cash flow must not see it.
+            $q->whereNotIn('journal_entry_id', fn ($sub) => $sub->select('id')->from('journal_entries')->where('company_id', $company->id)->where('source', YearEndClose::SOURCE));
+        }
         if ($from) {
             $q->whereDate('entry_date', '>=', $from);
         }

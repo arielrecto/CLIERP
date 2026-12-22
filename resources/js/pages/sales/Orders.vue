@@ -20,7 +20,7 @@ type Order = { id: number; number: string; customer: string | null; date: string
 const props = defineProps<{
     filters: { status: string }; statuses: string[]; orders: Paginated<Order>; viaLogistics: boolean;
     customers: { id: number; name: string; type: string }[]; products: { id: number; sku: string; name: string; list_price: string; unit: string | null }[];
-    warehouses: { id: number; code: string; name: string; is_default: boolean }[]; today: string;
+    warehouses: { id: number; code: string; name: string; is_default: boolean }[]; salespeople: { id: number; name: string }[]; today: string;
 }>();
 const { can } = usePermissions();
 const status = ref(props.filters.status);
@@ -28,10 +28,10 @@ const run = () => router.get('/sales/orders', status.value ? { status: status.va
 const qty = (v: string) => Number(v).toLocaleString('en-PH', { maximumFractionDigits: 4 });
 const open = ref(false);
 const form = useForm({
-    contact_id: '', order_date: props.today, delivery_date: '', warehouse_id: String(props.warehouses.find((w) => w.is_default)?.id ?? ''), delivery_address: '', notes: '',
+    contact_id: '', salesperson_id: '', order_date: props.today, delivery_date: '', warehouse_id: String(props.warehouses.find((w) => w.is_default)?.id ?? ''), delivery_address: '', notes: '',
     lines: [{ product_id: '', quantity: '', unit_price: '' }],
 });
-const save = () => form.transform((d) => ({ ...d, delivery_date: d.delivery_date || null, warehouse_id: d.warehouse_id || null, delivery_address: d.delivery_address || null, notes: d.notes || null, lines: d.lines.filter((l) => l.product_id && l.quantity).map((l) => ({ ...l, unit_price: l.unit_price || null })) }))
+const save = () => form.transform((d) => ({ ...d, salesperson_id: d.salesperson_id || null, delivery_date: d.delivery_date || null, warehouse_id: d.warehouse_id || null, delivery_address: d.delivery_address || null, notes: d.notes || null, lines: d.lines.filter((l) => l.product_id && l.quantity).map((l) => ({ ...l, unit_price: l.unit_price || null })) }))
     .post('/sales/orders', { preserveScroll: true, onSuccess: () => { open.value = false; form.reset(); } });
 const act = (o: Order, a: string) => router.post(`/sales/orders/${o.id}/${a}`, {}, { preserveScroll: true });
 const left = (o: Order) => o.lines.some((l) => Number(l.delivered) < Number(l.quantity) + Number(l.free) - 1e-9);
@@ -72,6 +72,8 @@ const left = (o: Order) => o.lines.some((l) => Number(l.delivered) < Number(l.qu
                 <DialogHeader><DialogTitle>New sales order</DialogTitle><DialogDescription>Leave a price blank to use the price rules. Type one to override them.</DialogDescription></DialogHeader>
                 <form class="grid gap-4" @submit.prevent="save">
                     <FormField label="Customer" for="o-cust" :error="form.errors.contact_id"><NativeSelect id="o-cust" v-model="form.contact_id" :options="[{ value: '', label: 'Choose a customer…' }, ...customers.map((c) => ({ value: String(c.id), label: c.name }))]" /></FormField>
+                    <FormField v-if="salespeople.length" label="Salesperson" for="o-sp" :error="form.errors.salesperson_id"><NativeSelect id="o-sp" v-model="form.salesperson_id" :options="[{ value: '', label: 'None' }, ...salespeople.map((s) => ({ value: String(s.id), label: s.name }))]" /></FormField>
+                    <FormField v-if="salespeople.length" label="Salesperson" for="o-sp" :error="form.errors.salesperson_id"><NativeSelect id="o-sp" v-model="form.salesperson_id" :options="[{ value: '', label: 'None' }, ...salespeople.map((s) => ({ value: String(s.id), label: s.name }))]" /></FormField>
                     <div class="grid gap-4 sm:grid-cols-3">
                         <FormField label="Order date" for="o-date"><Input id="o-date" v-model="form.order_date" type="date" required /></FormField>
                         <FormField label="Deliver by" for="o-by" :error="form.errors.delivery_date"><Input id="o-by" v-model="form.delivery_date" type="date" /></FormField>

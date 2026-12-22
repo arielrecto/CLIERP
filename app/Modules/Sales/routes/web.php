@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Sales\Http\Controllers\CommissionController;
 use App\Modules\Sales\Http\Controllers\CustomerController;
 use App\Modules\Sales\Http\Controllers\InvoiceController;
 use App\Modules\Sales\Http\Controllers\OrderController;
@@ -7,6 +8,7 @@ use App\Modules\Sales\Http\Controllers\OverviewController;
 use App\Modules\Sales\Http\Controllers\PriceRuleController;
 use App\Modules\Sales\Http\Controllers\QuotationController;
 use App\Modules\Sales\Http\Controllers\ReceiptController;
+use App\Modules\Sales\Http\Controllers\SalespersonController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['web', 'auth', 'verified', 'module:sales'])->prefix('sales')->name('sales.')->group(function () {
@@ -40,6 +42,16 @@ Route::middleware(['web', 'auth', 'verified', 'module:sales'])->prefix('sales')-
     Route::post('receipts', [ReceiptController::class, 'store'])->middleware('can:sales.receipts.create')->name('receipts.store');
     Route::post('receipts/{receipt}/deposit', [ReceiptController::class, 'deposit'])->middleware('can:sales.receipts.create')->name('receipts.deposit');
     Route::get('aging', [ReceiptController::class, 'aging'])->middleware('can:sales.receipts.view')->name('aging');
+
+    Route::get('salespeople', [SalespersonController::class, 'index'])->middleware('can:sales.salespeople.view')->name('salespeople.index');
+    Route::post('salespeople', [SalespersonController::class, 'store'])->middleware('can:sales.salespeople.manage')->name('salespeople.store');
+    Route::put('salespeople/{person}', [SalespersonController::class, 'update'])->middleware('can:sales.salespeople.manage')->name('salespeople.update');
+    Route::post('commission-plans', [SalespersonController::class, 'storePlan'])->middleware('can:sales.salespeople.manage')->name('plans.store');
+
+    Route::get('commissions', [CommissionController::class, 'index'])->middleware('can:sales.commissions.view')->name('commissions.index');
+    Route::post('commissions', [CommissionController::class, 'generate'])->middleware('can:sales.commissions.generate')->name('commissions.generate');
+    Route::post('commissions/{commission}/approve', [CommissionController::class, 'approve'])->middleware('can:sales.commissions.approve')->name('commissions.approve');
+    Route::post('commissions/{commission}/pay', [CommissionController::class, 'pay'])->middleware('can:sales.commissions.pay')->name('commissions.pay');
 
     Route::get('pricing', [PriceRuleController::class, 'index'])->middleware('can:sales.pricing.view')->name('pricing.index');
     Route::get('pricing/check', [PriceRuleController::class, 'check'])->middleware('can:sales.pricing.view')->name('pricing.check');

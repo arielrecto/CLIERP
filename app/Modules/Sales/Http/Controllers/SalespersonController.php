@@ -1,0 +1,84 @@
+<?php
+
+namespace App\Modules\Sales\Http\Controllers;
+
+use App\Http\Controllers\Controller;
+use App\Modules\Foundation\Http\Concerns\ResolvesCompany;
+use App\Modules\Foundation\Services\ActivityLogger;
+use App\Modules\Foundation\Support\Toast;
+use App\Modules\Sales\Models\CommissionPlan;
+use App\Modules\Sales\Models\Salesperson;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class SalespersonController extends Controller
+{
+    use ResolvesCompany;
+
+    public function __construct(private ActivityLogger $log) {}
+
+    public function index(): Response
+    {
+        $this->company();
+
+        return Inertia::render('sales/Salespeople', [
+            'people' => Salesperson::with('plan:id,name')->orderBy('name')->get()->map(fn (Salesperson $p) => [
+                'id' => $p->id, 'name' => $p->name, 'territory' => $p->territory, 'target' => (string) $p->monthly_target, 'plan_id' => $p->commission_plan_id, 'plan' => $p->plan->name ?? null, 'is_active' => $p->is_active,
+            ]),
+            'plans' => CommissionPlan::orderBy('name')->get()->map(fn (CommissionPlan $c) => [
+                'id' => $c->id, 'name' => $c->name, 'kind' => $c->kind, 'rate' => (string) $c->rate, 'over_target_rate' => $c->over_target_rate, 'bonus' => $c->bonus, 'per_unit' => $c->per_unit, 'is_active' => $c->is_active,
+            ]),
+            'kinds' => CommissionPlan::KINDS,
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $person = Salesperson::create($this->personData($request));
+        $this->log->log('salesperson.created', "Added salesperson {$person->name}", $person);
+        Toast::success('Salesperson added.');
+
+        return back();
+    }
+
+    public function update(Request $request, Salesperson $person): RedirectResponse
+    {
+        $person->update($this->personData($request, $person));
+        Toast::success('Salesperson saved.');
+
+        return back();
+    }
+
+    public function storePlan(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:80', Rule::unique('commission_plans', 'name')->where('company_id', $this->company()->id)],
+            'kind' => ['required', Rule::in(CommissionPlan::KINDS)], 'rate' => ['nullable', 'numeric', 'min:0', 'max:100'], 'over_target_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'bonus' => ['nullable', 'numeric', 'min:0', 'max:999999999'], 'per_unit' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
+        ]);
+        $plan = CommissionPlan::create($data + ['rate' => 0, 'is_active' => true]);
+        $this->log->log('commission_plan.created', "Created commission plan {$plan->name}", $plan);
+        Toast::success('Commission plan created.');
+
+        return back();
+    }
+
+    /** @return array<string, mixed> */
+    private function personData(Request $request, ?Salesperson $person = null): array
+    {
+        $company = $this->company();
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120', Rule::unique('salespeople', 'name')->where('company_id', $company->id)->ignore($person?->id)],
+            'territory' => ['nullable', 'string', 'max:120'], 'monthly_target' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
+            'commission_plan_id' => ['nullable', 'integer', Rule::exists('commission_plans', 'id')->where('company_id', $company->id)], 'is_active' => ['boolean'],
+        ]);
+        $data['monthly_target'] ??= 0;
+        $data['is_active'] ??= true;
+
+        return $data;
+    }
+}
