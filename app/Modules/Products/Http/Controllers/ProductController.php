@@ -42,7 +42,7 @@ class ProductController extends Controller
                 'can_buy' => $p->can_buy, 'can_sell' => $p->can_sell, 'is_stocked' => $p->is_stocked,
                 'is_consumed' => $p->is_consumed, 'is_asset' => $p->is_asset, 'is_active' => $p->is_active,
                 'base_unit_id' => $p->base_unit_id, 'purchase_unit_id' => $p->purchase_unit_id, 'purchase_factor' => (float) $p->purchase_factor,
-                'sales_unit_id' => $p->sales_unit_id, 'sales_factor' => (float) $p->sales_factor,
+                'sales_unit_id' => $p->sales_unit_id, 'sales_factor' => (float) $p->sales_factor, 'list_price' => (float) $p->list_price,
                 'base_unit' => $p->baseUnit->abbreviation,
                 'purchase_unit' => $p->purchaseUnit?->abbreviation, 'sales_unit' => $p->salesUnit?->abbreviation,
             ]),
@@ -85,12 +85,14 @@ class ProductController extends Controller
             'purchase_factor' => ['nullable', 'numeric', 'gt:0', 'max:9999999999'],
             'sales_unit_id' => ['nullable', 'integer', $unit],
             'sales_factor' => ['nullable', 'numeric', 'gt:0', 'max:9999999999'],
+            'list_price' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
         ]);
 
         foreach (['can_buy', 'can_sell', 'is_stocked', 'is_consumed', 'is_asset'] as $flag) {
             $data[$flag] ??= false;
         }
         $data['is_active'] ??= true;
+        $data['list_price'] ??= 0;
 
         if ($data['type'] === 'service' && ($data['is_stocked'] || $data['is_consumed'] || $data['is_asset'])) {
             throw ValidationException::withMessages(['is_stocked' => 'A service cannot be stocked, consumed or an asset.']);

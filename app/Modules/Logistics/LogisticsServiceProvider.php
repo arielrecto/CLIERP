@@ -3,11 +3,13 @@
 namespace App\Modules\Logistics;
 
 use App\Models\User;
-use App\Modules\Foundation\Contracts\StockReservations;
+use App\Modules\Foundation\Contracts\DeliveryRequests;
 use App\Modules\Foundation\Models\Company;
 use App\Modules\Foundation\Services\ModuleRegistry;
 use App\Modules\Foundation\Support\ModuleDefinition;
+use App\Modules\Foundation\Support\ReservationBook;
 use App\Modules\Logistics\Services\DashboardWidgets;
+use App\Modules\Logistics\Services\DeliveryHandoff;
 use App\Modules\Logistics\Services\DeliveryReservations;
 use Illuminate\Support\ServiceProvider;
 
@@ -19,7 +21,8 @@ class LogisticsServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->app->bind(StockReservations::class, DeliveryReservations::class);
+        $this->app->tag([DeliveryReservations::class], ReservationBook::TAG);
+        $this->app->bind(DeliveryRequests::class, DeliveryHandoff::class);
     }
 
     public function boot(): void

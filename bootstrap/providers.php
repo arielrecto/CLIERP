@@ -7,6 +7,7 @@ use App\Modules\Inventory\InventoryServiceProvider;
 use App\Modules\Logistics\LogisticsServiceProvider;
 use App\Modules\Products\ProductsServiceProvider;
 use App\Modules\Purchasing\PurchasingServiceProvider;
+use App\Modules\Sales\SalesServiceProvider;
 use App\Modules\Tax\TaxServiceProvider;
 use App\Providers\AppServiceProvider;
 use App\Providers\FortifyServiceProvider;
@@ -20,6 +21,7 @@ return [
     PurchasingServiceProvider::class,
     InventoryServiceProvider::class,
     LogisticsServiceProvider::class,
+    SalesServiceProvider::class,
     AccountingServiceProvider::class,
     TaxServiceProvider::class,
 ];

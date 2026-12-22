@@ -12,7 +12,7 @@ return [
         ['key' => 'employees', 'name' => 'Employees', 'group' => 'Operations', 'requires' => []],
         ['key' => 'products', 'name' => 'Products', 'group' => 'Operations', 'requires' => []],
         ['key' => 'purchasing', 'name' => 'Purchasing', 'group' => 'Operations', 'requires' => ['contacts', 'products']],
-        ['key' => 'sales', 'name' => 'Sales', 'group' => 'Operations', 'requires' => []],
+        ['key' => 'sales', 'name' => 'Sales', 'group' => 'Operations', 'requires' => ['contacts', 'products']],
         ['key' => 'inventory', 'name' => 'Inventory', 'group' => 'Operations', 'requires' => ['products']],
         ['key' => 'logistics', 'name' => 'Logistics', 'group' => 'Operations', 'requires' => ['products', 'inventory']],
         ['key' => 'accounting', 'name' => 'Accounting', 'group' => 'Finance', 'requires' => []],
@@ -31,11 +31,11 @@ return [
 
     'default_roles' => [
         'Admin' => ['*'],
-        'Accountant' => ['foundation.periods.view', 'foundation.numbering.view', 'foundation.activity.view', 'foundation.payments.view', 'accounting.*', 'tax.*', 'contacts.*', 'inventory.stock.view', 'inventory.movements.view', 'inventory.counts.view', 'inventory.counts.post', 'inventory.losses.view', 'inventory.valuation.view', 'inventory.levels.view', 'purchasing.invoices.*', 'purchasing.orders.view', 'purchasing.receipts.view', 'purchasing.vendors.view', 'purchasing.performance.view', 'purchasing.returns.*'],
+        'Accountant' => ['foundation.periods.view', 'foundation.numbering.view', 'foundation.activity.view', 'foundation.payments.view', 'accounting.*', 'tax.*', 'contacts.*', 'inventory.stock.view', 'inventory.movements.view', 'inventory.counts.view', 'inventory.counts.post', 'inventory.losses.view', 'inventory.valuation.view', 'inventory.levels.view', 'sales.customers.view', 'sales.orders.view', 'sales.pricing.view', 'purchasing.invoices.*', 'purchasing.orders.view', 'purchasing.receipts.view', 'purchasing.vendors.view', 'purchasing.performance.view', 'purchasing.returns.*'],
         'Purchasing' => ['foundation.payments.view', 'contacts.*', 'products.*', 'purchasing.requisitions.*', 'purchasing.orders.*', 'purchasing.receipts.*', 'purchasing.invoices.view', 'purchasing.invoices.create', 'purchasing.approvals.view', 'purchasing.vendors.view', 'purchasing.agreements.*', 'purchasing.rfqs.*', 'purchasing.performance.view', 'purchasing.returns.view', 'purchasing.returns.create', 'purchasing.approve.department', 'purchasing.approve.manager'],
-        'Warehouse' => ['products.products.view', 'products.units.view', 'inventory.*', 'purchasing.orders.view', 'purchasing.receipts.*', 'purchasing.returns.view', 'purchasing.returns.create', 'logistics.deliveries.view', 'logistics.deliveries.create', 'logistics.deliveries.dispatch', 'logistics.vehicles.view', 'logistics.schedule.view'],
-        'Dispatcher' => ['products.products.view', 'inventory.stock.view', 'inventory.warehouses.view', 'logistics.*'],
-        'Sales' => ['foundation.payments.view', 'contacts.*', 'products.products.view'],
+        'Warehouse' => ['products.products.view', 'products.units.view', 'inventory.*', 'purchasing.orders.view', 'purchasing.receipts.*', 'purchasing.returns.view', 'purchasing.returns.create', 'logistics.deliveries.view', 'logistics.deliveries.create', 'logistics.deliveries.dispatch', 'logistics.vehicles.view', 'logistics.schedule.view', 'sales.orders.view'],
+        'Dispatcher' => ['products.products.view', 'inventory.stock.view', 'inventory.warehouses.view', 'sales.orders.view', 'logistics.*'],
+        'Sales' => ['foundation.payments.view', 'contacts.*', 'products.products.view', 'inventory.stock.view', 'sales.*'],
         'External auditor' => ['foundation.periods.view', 'foundation.activity.view', 'foundation.companies.view', '*.view'],
     ],
 ];

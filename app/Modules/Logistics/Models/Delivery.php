@@ -17,6 +17,8 @@ use Illuminate\Support\Carbon;
  * @property string $address
  * @property string|null $phone
  * @property string|null $reference
+ * @property string|null $source_type
+ * @property int|null $source_id
  * @property int $warehouse_id
  * @property int|null $vehicle_id
  * @property string|null $driver
@@ -44,6 +46,8 @@ class Delivery extends Model
     public const FAILED = 'failed';
 
     public const CANCELLED = 'cancelled';
+
+    public const FROM_SALES_ORDER = 'sales_order';
 
     /** Statuses in which the goods are promised to this delivery and cannot be sold elsewhere. */
     public const RESERVING = [self::READY, self::LOADING, self::IN_TRANSIT];

@@ -34,7 +34,7 @@ class DeliveryService
     }
 
     /**
-     * @param  array{customer_name: string, address: string, phone?: string|null, reference?: string|null, warehouse_id: int, scheduled_for: string, scheduled_time?: string|null, weight_kg?: numeric-string|null, notes?: string|null}  $data
+     * @param  array{customer_name: string, address: string, phone?: string|null, reference?: string|null, warehouse_id: int, scheduled_for: string, scheduled_time?: string|null, weight_kg?: numeric-string|null, notes?: string|null, source_type?: string|null, source_id?: int|null}  $data
      * @param  list<array{product_id: int, quantity: numeric-string}>  $lines
      */
     public function create(Company $company, User $user, array $data, array $lines): Delivery
@@ -71,6 +71,11 @@ class DeliveryService
     public function markReady(Company $company, Delivery $delivery): void
     {
         $this->expect($delivery, [Delivery::DRAFT], 'Only a draft can be made ready.');
+        if ($delivery->source_type === Delivery::FROM_SALES_ORDER) {
+            $delivery->update(['status' => Delivery::READY]); // the order reserved this stock when it was approved
+
+            return;
+        }
         foreach ($delivery->lines()->with('product:id,sku,name')->get() as $line) {
             $available = $this->stock->available($company, $line->product_id, $delivery->warehouse_id);
             $needed = DeliveryMath::decimal($line->quantity);
@@ -116,7 +121,7 @@ class DeliveryService
             $date = CarbonImmutable::now($company->timezone);
             $delivery->update(['status' => Delivery::DELIVERED, 'delivered_at' => $date]);
             foreach ($delivery->lines()->get() as $line) {
-                event(new GoodsDelivered($company->id, $line->product_id, $delivery->warehouse_id, DeliveryMath::decimal($line->quantity), $date, $delivery->number, "delivery_line:{$line->id}", $user->id));
+                event(new GoodsDelivered($company->id, $line->product_id, $delivery->warehouse_id, DeliveryMath::decimal($line->quantity), $date, $delivery->number, "delivery_line:{$line->id}", $user->id, $delivery->source_type, $delivery->source_id));
             }
             $this->release($delivery);
         });

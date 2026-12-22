@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $name
  * @property string|null $legal_name
  * @property string $timezone
+ * @property string $tax_class
  * @property string $currency
  * @property string $status
  * @property array<string, mixed>|null $settings

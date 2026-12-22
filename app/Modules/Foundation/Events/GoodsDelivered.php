@@ -20,5 +20,7 @@ final class GoodsDelivered
         public readonly string $reference,
         public readonly string $key,
         public readonly ?int $userId,
+        public readonly ?string $sourceType = null,
+        public readonly ?int $sourceId = null,
     ) {}
 }

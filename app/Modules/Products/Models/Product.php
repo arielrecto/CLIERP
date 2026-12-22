@@ -24,6 +24,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property numeric-string $purchase_factor
  * @property int|null $sales_unit_id
  * @property numeric-string $sales_factor
+ * @property numeric-string $list_price
  * @property bool $is_active
  */
 class Product extends Model
@@ -34,7 +35,7 @@ class Product extends Model
 
     protected $fillable = [
         'company_id', 'sku', 'name', 'barcode', 'type', 'can_buy', 'can_sell', 'is_stocked', 'is_consumed', 'is_asset',
-        'base_unit_id', 'purchase_unit_id', 'purchase_factor', 'sales_unit_id', 'sales_factor', 'is_active',
+        'base_unit_id', 'purchase_unit_id', 'purchase_factor', 'sales_unit_id', 'sales_factor', 'list_price', 'is_active',
     ];
 
     protected function casts(): array
@@ -42,7 +43,7 @@ class Product extends Model
         return [
             'can_buy' => 'boolean', 'can_sell' => 'boolean', 'is_stocked' => 'boolean',
             'is_consumed' => 'boolean', 'is_asset' => 'boolean', 'is_active' => 'boolean',
-            'purchase_factor' => 'decimal:4', 'sales_factor' => 'decimal:4',
+            'purchase_factor' => 'decimal:4', 'sales_factor' => 'decimal:4', 'list_price' => 'decimal:4',
         ];
     }
 

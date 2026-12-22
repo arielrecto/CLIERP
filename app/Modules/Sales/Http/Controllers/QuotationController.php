@@ -1,0 +1,93 @@
+<?php
+
+namespace App\Modules\Sales\Http\Controllers;
+
+use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Modules\Foundation\Http\Concerns\ResolvesCompany;
+use App\Modules\Foundation\Support\Toast;
+use App\Modules\Sales\Http\Concerns\ReportsSalesRuleBreaks;
+use App\Modules\Sales\Models\Quotation;
+use App\Modules\Sales\Services\QuotationService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class QuotationController extends Controller
+{
+    use ReportsSalesRuleBreaks, ResolvesCompany;
+
+    public function __construct(private QuotationService $service, private SalesFormData $form) {}
+
+    public function index(Request $request): Response
+    {
+        $company = $this->company();
+        $status = (string) $request->query('status', '');
+        $today = now($company->timezone)->toDateString();
+        $quotes = Quotation::with(['customer:id,name', 'lines.product.salesUnit:id,abbreviation', 'lines.product.baseUnit:id,abbreviation'])
+            ->when($status !== '', fn ($q) => $q->where('status', $status))->orderByDesc('id')->paginate(15)->withQueryString();
+
+        return Inertia::render('sales/Quotations', [
+            'filters' => ['status' => $status],
+            'quotations' => $quotes->through(fn (Quotation $q) => [
+                'id' => $q->id, 'number' => $q->number, 'customer' => $q->customer?->name, 'date' => $q->quote_date->toDateString(), 'valid_until' => $q->valid_until->toDateString(),
+                'status' => $q->status === Quotation::SENT && $q->valid_until->toDateString() < $today ? 'expired' : $q->status,
+                'subtotal' => (string) $q->subtotal, 'tax' => (string) $q->tax_total, 'total' => (string) $q->total, 'notes' => $q->notes, 'lines' => SalesFormData::lines($q),
+            ]),
+            ...$this->form->for($company),
+            'today' => $today, 'validUntil' => now($company->timezone)->addDays(30)->toDateString(),
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'contact_id' => ['required', 'integer'], 'quote_date' => ['required', 'date'], 'valid_until' => ['required', 'date'], 'notes' => ['nullable', 'string', 'max:255'],
+            'lines' => ['required', 'array', 'min:1'], 'lines.*.product_id' => ['required', 'integer'], 'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'],
+            'lines.*.unit_price' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
+        ]);
+        $q = $this->guard(fn () => $this->service->create($this->company(), $this->user($request), $data), 'lines');
+        Toast::success("Created {$q->number}.");
+
+        return back();
+    }
+
+    public function send(Quotation $quotation): RedirectResponse
+    {
+        $this->guard(fn () => $this->service->send($quotation));
+        Toast::success("{$quotation->number} marked as sent.");
+
+        return back();
+    }
+
+    public function accept(Quotation $quotation): RedirectResponse
+    {
+        $this->guard(fn () => $this->service->accept($quotation));
+        Toast::success("{$quotation->number} accepted.");
+
+        return back();
+    }
+
+    public function decline(Quotation $quotation): RedirectResponse
+    {
+        $this->guard(fn () => $this->service->decline($quotation));
+        Toast::success("{$quotation->number} declined.");
+
+        return back();
+    }
+
+    public function convert(Request $request, Quotation $quotation): RedirectResponse
+    {
+        $data = $request->validate(['warehouse_id' => ['nullable', 'integer']]);
+        $order = $this->guard(fn () => $this->service->convert($this->company(), $this->user($request), $quotation, isset($data['warehouse_id']) ? (int) $data['warehouse_id'] : null));
+        Toast::success("{$quotation->number} became {$order->number}. Approve it to set the stock aside.");
+
+        return redirect('/sales/orders');
+    }
+
+    private function user(Request $request): User
+    {
+        return $request->user() ?? abort(401);
+    }
+}

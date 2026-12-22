@@ -20,7 +20,7 @@ import type { Paginated } from '@/types';
 type Product = {
     id: number; sku: string; name: string; barcode: string | null; type: string;
     can_buy: boolean; can_sell: boolean; is_stocked: boolean; is_consumed: boolean; is_asset: boolean; is_active: boolean;
-    base_unit_id: number; purchase_unit_id: number | null; purchase_factor: number; sales_unit_id: number | null; sales_factor: number;
+    base_unit_id: number; purchase_unit_id: number | null; purchase_factor: number; sales_unit_id: number | null; sales_factor: number; list_price: number;
     base_unit: string; purchase_unit: string | null; sales_unit: string | null;
 };
 type Unit = { id: number; name: string; abbreviation: string };
@@ -38,7 +38,7 @@ const { open, editing, form, openForm, submit } = useFormDialog<Product, Record<
         sku: p?.sku ?? '', name: p?.name ?? '', barcode: p?.barcode ?? '', type: p?.type ?? 'goods',
         can_buy: p?.can_buy ?? true, can_sell: p?.can_sell ?? true, is_stocked: p?.is_stocked ?? true, is_consumed: p?.is_consumed ?? false, is_asset: p?.is_asset ?? false,
         base_unit_id: p?.base_unit_id ?? props.units[0]?.id ?? '', purchase_unit_id: p?.purchase_unit_id ?? '', purchase_factor: p?.purchase_factor ?? 1,
-        sales_unit_id: p?.sales_unit_id ?? '', sales_factor: p?.sales_factor ?? 1, is_active: p?.is_active ?? true,
+        sales_unit_id: p?.sales_unit_id ?? '', sales_factor: p?.sales_factor ?? 1, list_price: p?.list_price ?? 0, is_active: p?.is_active ?? true,
     }),
 );
 
@@ -118,6 +118,7 @@ const conversion = (p: Product) => [p.purchase_unit && `1 ${p.purchase_unit} = $
                     <FormField label="Sales unit" for="p-su" :error="form.errors.sales_unit_id"><NativeSelect id="p-su" v-model="form.sales_unit_id" :options="unitOptions('Same as base')" /></FormField>
                     <FormField v-if="differs(form.sales_unit_id)" :label="`1 sales unit = ? ${baseAbbr()}`" for="p-sf" :error="form.errors.sales_factor"><Input id="p-sf" v-model="form.sales_factor" type="number" min="0.0001" step="0.0001" /></FormField><div v-else />
 
+                    <FormField label="List price per sales unit (VAT-exclusive)" for="p-price" :error="form.errors.list_price" class="sm:col-span-2"><Input id="p-price" v-model="form.list_price" type="number" min="0" step="0.01" /></FormField>
                     <label class="flex items-center gap-2 text-sm sm:col-span-2"><input v-model="form.is_active" type="checkbox" class="size-4 accent-primary"> Active</label>
                     <DialogFooter class="sm:col-span-2"><Button type="button" variant="outline" @click="open = false">Cancel</Button><Button type="submit" :disabled="form.processing" data-testid="save-product">Save</Button></DialogFooter>
                 </form>
