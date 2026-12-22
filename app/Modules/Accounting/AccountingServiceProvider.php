@@ -38,13 +38,14 @@ class AccountingServiceProvider extends ServiceProvider
             navigation: [
                 ['title' => 'Journal entries', 'icon' => 'book-open', 'href' => '/accounting/journals', 'permission' => 'accounting.journals.view'],
                 ['title' => 'Account ledger', 'icon' => 'book-text', 'href' => '/accounting/ledger', 'permission' => 'accounting.ledger.view'],
+                ['title' => 'Bank reconciliation', 'icon' => 'landmark', 'href' => '/accounting/bank-reconciliation', 'permission' => 'accounting.bank.view'],
                 ['title' => 'Trial balance', 'icon' => 'scale', 'href' => '/accounting/trial-balance', 'permission' => 'accounting.ledger.view'],
                 ['title' => 'Chart of accounts', 'icon' => 'landmark', 'href' => '/accounting/accounts', 'permission' => 'accounting.accounts.view'],
             ],
             permissions: [
                 'accounting.accounts.view', 'accounting.accounts.configure',
                 'accounting.journals.view', 'accounting.journals.post', 'accounting.journals.reverse',
-                'accounting.ledger.view',
+                'accounting.ledger.view', 'accounting.bank.view', 'accounting.bank.reconcile',
             ],
             onEnable: fn (Company $company) => $this->app->make(StarterChart::class)->seed($company),
             dashboard: fn (Company $company, User $user) => $this->app->make(DashboardWidgets::class)->for($company, $user),

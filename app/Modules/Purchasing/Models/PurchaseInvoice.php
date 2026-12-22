@@ -24,6 +24,7 @@ use Illuminate\Support\Carbon;
  * @property numeric-string $ewt_rate
  * @property numeric-string $ewt_amount
  * @property numeric-string $net_payable
+ * @property numeric-string $paid_amount
  * @property list<string>|null $match_issues
  * @property string|null $journal_number
  */
@@ -37,15 +38,25 @@ class PurchaseInvoice extends Model
 
     protected $fillable = [
         'company_id', 'vendor_invoice_no', 'vendor_id', 'purchase_order_id', 'invoice_date', 'due_date', 'status', 'subtotal', 'vat',
-        'total', 'ewt_rate', 'ewt_amount', 'net_payable', 'match_issues', 'journal_number', 'created_by',
+        'total', 'ewt_rate', 'ewt_amount', 'net_payable', 'paid_amount', 'match_issues', 'journal_number', 'created_by',
     ];
 
     protected function casts(): array
     {
         return [
             'invoice_date' => 'date', 'due_date' => 'date', 'match_issues' => 'array', 'subtotal' => 'decimal:2', 'vat' => 'decimal:2',
-            'total' => 'decimal:2', 'ewt_rate' => 'decimal:4', 'ewt_amount' => 'decimal:2', 'net_payable' => 'decimal:2',
+            'total' => 'decimal:2', 'ewt_rate' => 'decimal:4', 'ewt_amount' => 'decimal:2', 'net_payable' => 'decimal:2', 'paid_amount' => 'decimal:2',
         ];
+    }
+
+    /**
+     * What we still owe the vendor on this invoice (net of withholding already taken).
+     *
+     * @return numeric-string
+     */
+    public function balance(): string
+    {
+        return bcsub((string) $this->net_payable, (string) $this->paid_amount, 2);
     }
 
     /** @return HasMany<PurchaseInvoiceLine, $this> */

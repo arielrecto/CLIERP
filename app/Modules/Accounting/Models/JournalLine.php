@@ -5,6 +5,7 @@ namespace App\Modules\Accounting\Models;
 use App\Modules\Foundation\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use LogicException;
 
@@ -45,5 +46,11 @@ class JournalLine extends Model
     public function entry(): BelongsTo
     {
         return $this->belongsTo(JournalEntry::class, 'journal_entry_id');
+    }
+
+    /** @return HasOne<ReconciledLine, $this> */
+    public function reconciled(): HasOne
+    {
+        return $this->hasOne(ReconciledLine::class);
     }
 }

@@ -5,6 +5,7 @@ use App\Modules\Purchasing\Http\Controllers\ApprovalRuleController;
 use App\Modules\Purchasing\Http\Controllers\InvoiceController;
 use App\Modules\Purchasing\Http\Controllers\OrderController;
 use App\Modules\Purchasing\Http\Controllers\OverviewController;
+use App\Modules\Purchasing\Http\Controllers\PaymentController;
 use App\Modules\Purchasing\Http\Controllers\PerformanceController;
 use App\Modules\Purchasing\Http\Controllers\ReceiptController;
 use App\Modules\Purchasing\Http\Controllers\RequisitionController;
@@ -49,6 +50,9 @@ Route::middleware(['web', 'auth', 'verified', 'module:purchasing'])->prefix('pur
 
     Route::get('invoices', [InvoiceController::class, 'index'])->middleware('can:purchasing.invoices.view')->name('invoices.index');
     Route::post('orders/{order}/invoices', [InvoiceController::class, 'store'])->middleware('can:purchasing.invoices.create')->name('invoices.store');
+    Route::get('payments', [PaymentController::class, 'index'])->middleware('can:purchasing.payments.view')->name('payments.index');
+    Route::post('payments', [PaymentController::class, 'store'])->middleware('can:purchasing.payments.create')->name('payments.store');
+    Route::get('aging', [PaymentController::class, 'aging'])->middleware('can:purchasing.payments.view')->name('aging');
     Route::post('invoices/{invoice}/release', [InvoiceController::class, 'release'])->middleware('can:purchasing.invoices.override')->name('invoices.release');
 
     Route::get('returns', [ReturnController::class, 'index'])->middleware('can:purchasing.returns.view')->name('returns.index');

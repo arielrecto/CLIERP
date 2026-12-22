@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Accounting\Http\Controllers\AccountController;
+use App\Modules\Accounting\Http\Controllers\BankReconciliationController;
 use App\Modules\Accounting\Http\Controllers\JournalController;
 use App\Modules\Accounting\Http\Controllers\LedgerController;
 use Illuminate\Support\Facades\Route;
@@ -13,6 +14,9 @@ Route::middleware(['web', 'auth', 'verified', 'module:accounting'])->prefix('acc
     Route::get('journals', [JournalController::class, 'index'])->middleware('can:accounting.journals.view')->name('journals.index');
     Route::post('journals', [JournalController::class, 'store'])->middleware('can:accounting.journals.post')->name('journals.store');
     Route::post('journals/{journal}/reverse', [JournalController::class, 'reverse'])->middleware('can:accounting.journals.reverse')->name('journals.reverse');
+
+    Route::get('bank-reconciliation', [BankReconciliationController::class, 'index'])->middleware('can:accounting.bank.view')->name('bank.index');
+    Route::post('bank-reconciliation', [BankReconciliationController::class, 'store'])->middleware('can:accounting.bank.reconcile')->name('bank.store');
 
     Route::get('ledger', [LedgerController::class, 'account'])->middleware('can:accounting.ledger.view')->name('ledger.account');
     Route::get('trial-balance', [LedgerController::class, 'trialBalance'])->middleware('can:accounting.ledger.view')->name('ledger.trial');
