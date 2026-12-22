@@ -2,6 +2,7 @@
 
 namespace App\Modules\Foundation;
 
+use App\Modules\Foundation\Contracts\ContactDirectory;
 use App\Modules\Foundation\Contracts\DeliveryRequests;
 use App\Modules\Foundation\Contracts\EmployeeDirectory;
 use App\Modules\Foundation\Contracts\IncomingGoods;
@@ -13,6 +14,7 @@ use App\Modules\Foundation\Services\CurrentCompany;
 use App\Modules\Foundation\Services\ModuleRegistry;
 use App\Modules\Foundation\Services\PermissionChecker;
 use App\Modules\Foundation\Support\ModuleDefinition;
+use App\Modules\Foundation\Support\NoContacts;
 use App\Modules\Foundation\Support\NoDeliveryRequests;
 use App\Modules\Foundation\Support\NoEmployees;
 use App\Modules\Foundation\Support\NoIncomingGoods;
@@ -56,6 +58,7 @@ class FoundationServiceProvider extends ServiceProvider
         $this->app->bind(DeliveryRequests::class, NoDeliveryRequests::class);
         $this->app->bind(TaxableTransactions::class, TaxableLedger::class);
         $this->app->bind(EmployeeDirectory::class, NoEmployees::class);
+        $this->app->bind(ContactDirectory::class, NoContacts::class);
     }
 
     public function boot(Router $router): void

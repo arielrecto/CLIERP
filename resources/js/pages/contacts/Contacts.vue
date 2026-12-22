@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
 import { ref } from 'vue';
 import FormField from '@/components/foundation/FormField.vue';
@@ -19,6 +19,7 @@ import type { Paginated } from '@/types';
 
 type Address = { type: string; line1: string; city: string | null; province: string | null; postal_code: string | null };
 type Contact = {
+    employee: { id: number; code: string; name: string } | null;
     id: number; name: string; kind: string; parent_id: number | null; parent: string | null; email: string | null; phone: string | null; tin: string | null;
     is_customer: boolean; is_vendor: boolean; is_member: boolean; payment_term_id: number | null; payment_method_id: number | null;
     payment_term: string | null; payment_method: string | null; credit_limit: number; withholding_atc: string | null; is_active: boolean;
@@ -59,7 +60,7 @@ form.transform((d) => ({
 }));
 
 const options = (list: Option[], none: string) => [{ value: '', label: none }, ...list.map((o) => ({ value: o.id, label: o.name }))];
-const roles = (c: Contact) => [c.is_customer && 'Customer', c.is_vendor && 'Vendor', c.is_member && 'Member'].filter(Boolean).join(', ') || 'Contact';
+const roles = (c: Contact) => [c.is_customer && 'Customer', c.is_vendor && 'Vendor', c.is_member && 'Member', c.employee && 'Employee'].filter(Boolean).join(', ') || 'Contact';
 </script>
 
 <template>
@@ -85,7 +86,7 @@ const roles = (c: Contact) => [c.is_customer && 'Customer', c.is_vendor && 'Vend
                 <tbody>
                     <tr v-for="c in contacts.data" :key="c.id" class="border-b last:border-0" data-testid="contact-row">
                         <td class="p-3"><div class="font-medium">{{ c.name }}</div><div class="text-muted-foreground">{{ c.parent ? `at ${c.parent}` : c.email }}</div></td>
-                        <td class="p-3">{{ roles(c) }}</td><td class="p-3">{{ c.payment_term ?? '—' }}</td>
+                        <td class="p-3">{{ roles(c) }}<Link v-if="c.employee" :href="`/employees/${c.employee.id}`" class="ml-1 underline" :data-testid="`employee-link-${c.name}`">{{ c.employee.code }}</Link></td><td class="p-3">{{ c.payment_term ?? '—' }}</td>
                         <td class="p-3">{{ c.address_summary ?? '—' }}<span v-if="c.address_inherited" class="text-xs text-muted-foreground"> (company address)</span></td>
                         <td class="p-3"><StatusPill :status="c.is_active ? 'active' : 'inactive'" /></td>
                         <td class="p-3 text-right"><Button v-if="can('contacts.contacts.configure')" variant="outline" size="sm" @click="openForm(c)">Edit</Button></td>
@@ -97,7 +98,7 @@ const roles = (c: Contact) => [c.is_customer && 'Customer', c.is_vendor && 'Vend
         <div v-else class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             <article v-for="c in contacts.data" :key="c.id" class="grid gap-2 rounded-2xl border bg-card p-5" data-testid="contact-row">
                 <div class="flex items-start justify-between gap-2"><h2 class="font-semibold">{{ c.name }}</h2><StatusPill :status="c.is_active ? 'active' : 'inactive'" /></div>
-                <p class="text-sm text-muted-foreground">{{ roles(c) }}<template v-if="c.parent"> · at {{ c.parent }}</template></p>
+                <p class="text-sm text-muted-foreground">{{ roles(c) }}<template v-if="c.parent"> · at {{ c.parent }}</template><Link v-if="c.employee" :href="`/employees/${c.employee.id}`" class="ml-1 underline">{{ c.employee.code }}</Link></p>
                 <p class="text-sm">{{ c.email ?? c.phone ?? '—' }}</p>
                 <p class="text-sm text-muted-foreground">{{ c.address_summary ?? 'No address' }}</p>
                 <div v-if="can('contacts.contacts.configure')" class="mt-1"><Button variant="outline" size="sm" @click="openForm(c)">Edit</Button></div>

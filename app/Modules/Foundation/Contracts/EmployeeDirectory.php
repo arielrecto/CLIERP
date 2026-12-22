@@ -11,4 +11,12 @@ interface EmployeeDirectory
 
     /** @return list<array{id: int, code: string, name: string, position: string|null}> */
     public function active(Company $company): array;
+
+    /**
+     * Which employee, if any, each of these contacts is.
+     *
+     * @param  list<int>  $contactIds
+     * @return array<int, array{id: int, code: string, name: string}> keyed by contact id
+     */
+    public function forContacts(Company $company, array $contactIds): array;
 }

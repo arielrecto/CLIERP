@@ -17,4 +17,9 @@ final class NoEmployees implements EmployeeDirectory
     {
         return [];
     }
+
+    public function forContacts(Company $company, array $contactIds): array
+    {
+        return [];
+    }
 }

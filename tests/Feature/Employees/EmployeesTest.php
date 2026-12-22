@@ -3,6 +3,7 @@
 namespace Tests\Feature\Employees;
 
 use App\Models\User;
+use App\Modules\Contacts\Models\Contact;
 use App\Modules\Employees\Models\Department;
 use App\Modules\Employees\Models\Employee;
 use App\Modules\Employees\Services\Contributions;
@@ -163,6 +164,35 @@ class EmployeesTest extends TestCase
         // A resigned employee drops out of the list.
         $this->actingAs($admin)->put("/employees/{$jenny->id}", ['name' => 'Jenny Ocampo', 'employment_type' => 'regular', 'status' => 'resigned', 'hired_on' => '2020-03-02'])->assertSessionHasNoErrors();
         $this->assertSame([], app(EmployeeDirectory::class)->active($company));
+    }
+
+    public function test_an_employee_can_be_linked_to_a_contact_and_contacts_shows_the_employee(): void
+    {
+        $company = $this->makeCompany();
+        $this->enableModules($company, 'contacts');
+        $admin = $this->userWithRole($company);
+        $contact = Contact::withoutGlobalScopes()->create(['company_id' => $company->id, 'name' => 'Maria Santos', 'kind' => 'person', 'is_active' => true, 'credit_limit' => 0]);
+        $other = Contact::withoutGlobalScopes()->create(['company_id' => $company->id, 'name' => 'Walk-in', 'kind' => 'person', 'is_active' => true, 'credit_limit' => 0]);
+
+        // Employees is off: Contacts works and shows no employee.
+        $this->actingAs($admin)->get('/contacts')->assertOk()->assertInertia(fn (Assert $p) => $p->where('contacts.data.0.employee', null));
+
+        $this->enableModules($company, 'employees');
+        $maria = $this->hire($admin, 'Maria Santos', ['contact_id' => $contact->id]);
+        $this->assertSame($contact->id, $maria->contact_id);
+        $this->actingAs($admin)->post('/employees', ['name' => 'Dup', 'employment_type' => 'regular', 'status' => 'active', 'hired_on' => '2020-01-01', 'contact_id' => $contact->id])->assertSessionHasErrors('contact_id');
+        $this->actingAs($admin)->post('/employees', ['name' => 'Bad', 'employment_type' => 'regular', 'status' => 'active', 'hired_on' => '2020-01-01', 'contact_id' => 99999])->assertSessionHasErrors('contact_id');
+
+        $this->actingAs($admin)->get("/employees/{$maria->id}")->assertInertia(fn (Assert $p) => $p->where('employee.contact_id', $contact->id)->where('options.contacts_enabled', true)->has('options.contacts', 2));
+        $this->actingAs($admin)->get('/contacts')->assertInertia(fn (Assert $p) => $p->where('contacts.data', fn ($rows) => collect($rows)->firstWhere('id', $contact->id)['employee']['code'] === 'EMP-0001' && collect($rows)->firstWhere('id', $other->id)['employee'] === null));
+    }
+
+    public function test_employees_work_without_contacts(): void
+    {
+        [$company, $admin] = $this->setUpCompany();
+        $this->actingAs($admin)->post('/employees', ['name' => 'Solo', 'employment_type' => 'regular', 'status' => 'active', 'hired_on' => '2020-01-01', 'contact_id' => 1])->assertSessionHasErrors('contact_id');
+        $maria = $this->hire($admin, 'Maria Santos');
+        $this->actingAs($admin)->get("/employees/{$maria->id}")->assertInertia(fn (Assert $p) => $p->where('options.contacts_enabled', false)->where('options.contacts', []));
     }
 
     public function test_the_hr_role_manages_employees_but_not_other_modules(): void

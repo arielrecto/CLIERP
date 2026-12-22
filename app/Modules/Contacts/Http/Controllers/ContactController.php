@@ -5,6 +5,7 @@ namespace App\Modules\Contacts\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Contacts\Models\Contact;
 use App\Modules\Contacts\Models\ContactAddress;
+use App\Modules\Foundation\Contracts\EmployeeDirectory;
 use App\Modules\Foundation\Http\Concerns\ResolvesCompany;
 use App\Modules\Foundation\Models\PaymentMethod;
 use App\Modules\Foundation\Models\PaymentTerm;
@@ -25,7 +26,7 @@ class ContactController extends Controller
 
     private const ROLES = ['customer', 'vendor', 'member'];
 
-    public function __construct(private ActivityLogger $log) {}
+    public function __construct(private ActivityLogger $log, private EmployeeDirectory $employees) {}
 
     public function index(Request $request): Response
     {
@@ -38,9 +39,11 @@ class ContactController extends Controller
             ->when($role, fn (Builder $w) => $w->where("is_{$role}", true))
             ->orderBy('name')->paginate(24)->withQueryString();
 
+        $staff = $this->employees->forContacts($this->company(), array_values(array_map(fn (Contact $c) => $c->id, $contacts->items())));
+
         return Inertia::render('contacts/Contacts', [
             'filters' => ['q' => $q, 'role' => $role],
-            'contacts' => $contacts->through(fn (Contact $c) => $this->present($c)),
+            'contacts' => $contacts->through(fn (Contact $c) => $this->present($c) + ['employee' => $staff[$c->id] ?? null]),
             'terms' => PaymentTerm::where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'methods' => PaymentMethod::where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'parents' => Contact::where('kind', 'company')->orderBy('name')->get(['id', 'name']),

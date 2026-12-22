@@ -25,6 +25,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $phone
  * @property list<string>|null $tags
  * @property int|null $user_id
+ * @property int|null $contact_id
  * @property CarbonImmutable|null $birth_date
  * @property string|null $civil_status
  * @property string|null $address
@@ -52,7 +53,7 @@ class Employee extends Model
 
     protected $fillable = [
         'company_id', 'code', 'name', 'department_id', 'job_title', 'employment_type', 'status', 'manager_id', 'hired_on', 'separated_on',
-        'work_location', 'email', 'phone', 'tags', 'user_id', 'birth_date', 'civil_status', 'address', 'emergency_name', 'emergency_relation',
+        'work_location', 'email', 'phone', 'tags', 'user_id', 'contact_id', 'birth_date', 'civil_status', 'address', 'emergency_name', 'emergency_relation',
         'emergency_phone', 'monthly_wage', 'tin', 'sss_no', 'philhealth_no', 'pagibig_no', 'bank_account',
     ];
 

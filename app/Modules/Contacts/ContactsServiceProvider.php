@@ -2,6 +2,8 @@
 
 namespace App\Modules\Contacts;
 
+use App\Modules\Contacts\Services\ContactBook;
+use App\Modules\Foundation\Contracts\ContactDirectory;
 use App\Modules\Foundation\Services\ModuleRegistry;
 use App\Modules\Foundation\Support\ModuleDefinition;
 use Illuminate\Support\ServiceProvider;
@@ -9,6 +11,11 @@ use Illuminate\Support\ServiceProvider;
 /** One address book for customers, vendors and members. Needs only Foundation. */
 class ContactsServiceProvider extends ServiceProvider
 {
+    public function register(): void
+    {
+        $this->app->bind(ContactDirectory::class, ContactBook::class);
+    }
+
     public function boot(): void
     {
         $this->loadMigrationsFrom(__DIR__.'/Database/migrations');

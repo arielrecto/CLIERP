@@ -26,4 +26,20 @@ class EmployeeRegistry implements EmployeeDirectory
         return array_values(Employee::withoutGlobalScopes()->where('company_id', $company->id)->where('status', '!=', 'resigned')->orderBy('name')->get()
             ->map(fn (Employee $e) => ['id' => $e->id, 'code' => $e->code, 'name' => $e->name, 'position' => $e->job_title])->all());
     }
+
+    public function forContacts(Company $company, array $contactIds): array
+    {
+        if ($contactIds === [] || ! $this->enabledFor($company)) {
+            return [];
+        }
+
+        $found = [];
+        foreach (Employee::withoutGlobalScopes()->where('company_id', $company->id)->whereIn('contact_id', $contactIds)->get() as $e) {
+            if ($e->contact_id !== null) {
+                $found[$e->contact_id] = ['id' => $e->id, 'code' => $e->code, 'name' => $e->name];
+            }
+        }
+
+        return $found;
+    }
 }

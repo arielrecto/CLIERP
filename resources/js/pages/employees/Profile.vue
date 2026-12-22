@@ -18,7 +18,7 @@ const props = defineProps<{
     employee: Record<string, any>;
     entries: Entry[];
     contributions: { sss: string; philhealth: string; pagibig: string } | null;
-    options: { departments: Option[]; managers: Option[]; users: Option[]; types: string[]; statuses: string[]; civil: string[] };
+    options: { contacts: Option[]; contacts_enabled: boolean; departments: Option[]; managers: Option[]; users: Option[]; types: string[]; statuses: string[]; civil: string[] };
     entryKinds: string[];
 }>();
 const { can } = usePermissions();
@@ -34,7 +34,7 @@ const pick = (list: Option[], none: string) => [{ value: '', label: none }, ...l
 
 const editing = ref(false);
 const form = useForm({
-    name: '', department_id: '', job_title: '', employment_type: 'regular', status: 'active', manager_id: '', hired_on: '', separated_on: '', work_location: '', email: '', phone: '', tags: '', user_id: '',
+    name: '', department_id: '', job_title: '', employment_type: 'regular', status: 'active', manager_id: '', hired_on: '', separated_on: '', work_location: '', email: '', phone: '', tags: '', user_id: '', contact_id: '',
     birth_date: '', civil_status: '', address: '', emergency_name: '', emergency_relation: '', emergency_phone: '',
     monthly_wage: '', tin: '', sss_no: '', philhealth_no: '', pagibig_no: '', bank_account: '',
 });
@@ -43,7 +43,7 @@ const openEdit = () => {
     form.clearErrors();
     form.defaults({
         name: v.name, department_id: v.department_id ? String(v.department_id) : '', job_title: v.job_title ?? '', employment_type: v.employment_type, status: v.status, manager_id: v.manager_id ? String(v.manager_id) : '',
-        hired_on: v.hired_on, separated_on: v.separated_on ?? '', work_location: v.work_location ?? '', email: v.email ?? '', phone: v.phone ?? '', tags: (v.tags ?? []).join(', '), user_id: v.user_id ? String(v.user_id) : '',
+        hired_on: v.hired_on, separated_on: v.separated_on ?? '', work_location: v.work_location ?? '', email: v.email ?? '', phone: v.phone ?? '', tags: (v.tags ?? []).join(', '), user_id: v.user_id ? String(v.user_id) : '', contact_id: v.contact_id ? String(v.contact_id) : '',
         birth_date: v.birth_date ?? '', civil_status: v.civil_status ?? '', address: v.address ?? '', emergency_name: v.emergency_name ?? '', emergency_relation: v.emergency_relation ?? '', emergency_phone: v.emergency_phone ?? '',
         monthly_wage: v.monthly_wage ?? '', tin: v.tin ?? '', sss_no: v.sss_no ?? '', philhealth_no: v.philhealth_no ?? '', pagibig_no: v.pagibig_no ?? '', bank_account: v.bank_account ?? '',
     }).reset();
@@ -100,6 +100,7 @@ const kindTitle: Record<string, string> = { experience: 'Experience', education:
             </dl></SectionCard>
             <SectionCard title="System access"><dl class="grid gap-2 text-sm">
                 <div class="flex justify-between gap-4"><dt class="text-muted-foreground">User account</dt><dd data-testid="linked-user">{{ options.users.find((u) => u.id === e.user_id)?.name ?? 'None' }}</dd></div>
+                <div v-if="options.contacts_enabled" class="flex justify-between gap-4"><dt class="text-muted-foreground">Contact record</dt><dd data-testid="linked-contact"><Link v-if="e.contact_id" href="/contacts" class="underline">{{ options.contacts.find((c) => c.id === e.contact_id)?.name ?? 'Open in Contacts' }}</Link><template v-else>None</template></dd></div>
             </dl><p class="mt-3 text-sm text-muted-foreground">Link a user on Edit so this person can sign in. Sales can then credit their orders to them.</p></SectionCard>
         </div>
 
@@ -188,6 +189,7 @@ const kindTitle: Record<string, string> = { experience: 'Experience', education:
                     <FormField label="Status" for="x-status"><NativeSelect id="x-status" v-model="form.status" :options="options.statuses.map((t) => ({ value: t, label: label(t) }))" /></FormField>
                     <FormField label="Manager" for="x-mgr" :error="form.errors.manager_id"><NativeSelect id="x-mgr" v-model="form.manager_id" :options="pick(options.managers, 'No manager')" /></FormField>
                     <FormField label="User account" for="x-user" :error="form.errors.user_id"><NativeSelect id="x-user" v-model="form.user_id" :options="pick(options.users, 'No account')" /></FormField>
+                    <FormField v-if="options.contacts_enabled" label="Contact record" for="x-contact" :error="form.errors.contact_id"><NativeSelect id="x-contact" v-model="form.contact_id" :options="pick(options.contacts, 'Not linked')" /></FormField>
                     <FormField label="Date hired" for="x-hired" :error="form.errors.hired_on"><Input id="x-hired" v-model="form.hired_on" type="date" required /></FormField>
                     <FormField label="Date left" for="x-left" :error="form.errors.separated_on"><Input id="x-left" v-model="form.separated_on" type="date" /></FormField>
                     <FormField label="Work location" for="x-loc"><Input id="x-loc" v-model="form.work_location" /></FormField>

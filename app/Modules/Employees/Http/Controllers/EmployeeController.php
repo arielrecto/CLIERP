@@ -9,6 +9,7 @@ use App\Modules\Employees\Models\Employee;
 use App\Modules\Employees\Models\EmployeeEntry;
 use App\Modules\Employees\Services\Contributions;
 use App\Modules\Employees\Services\EmployeeCodes;
+use App\Modules\Foundation\Contracts\ContactDirectory;
 use App\Modules\Foundation\Http\Concerns\ResolvesCompany;
 use App\Modules\Foundation\Services\ActivityLogger;
 use App\Modules\Foundation\Services\PermissionChecker;
@@ -25,7 +26,7 @@ class EmployeeController extends Controller
 {
     use ResolvesCompany;
 
-    public function __construct(private ActivityLogger $log, private EmployeeCodes $codes, private Contributions $contributions, private PermissionChecker $permissions) {}
+    public function __construct(private ActivityLogger $log, private EmployeeCodes $codes, private Contributions $contributions, private PermissionChecker $permissions, private ContactDirectory $contacts) {}
 
     public function index(Request $request): Response
     {
@@ -139,7 +140,7 @@ class EmployeeController extends Controller
             'id' => $e->id, 'code' => $e->code, 'name' => $e->name, 'department_id' => $e->department_id, 'department' => $e->department->name ?? null,
             'job_title' => $e->job_title, 'employment_type' => $e->employment_type, 'status' => $e->status, 'manager_id' => $e->manager_id, 'manager' => $e->manager->name ?? null,
             'hired_on' => $e->hired_on->toDateString(), 'separated_on' => $e->separated_on?->toDateString(), 'work_location' => $e->work_location,
-            'email' => $e->email, 'phone' => $e->phone, 'tags' => $e->tags ?? [], 'user_id' => $e->user_id, 'can_see_pay' => $withPay,
+            'email' => $e->email, 'phone' => $e->phone, 'tags' => $e->tags ?? [], 'user_id' => $e->user_id, 'contact_id' => $e->contact_id, 'can_see_pay' => $withPay,
         ] + $personal + $pay;
     }
 
@@ -150,6 +151,8 @@ class EmployeeController extends Controller
             'departments' => Department::where('is_active', true)->orderBy('name')->get(['id', 'name'])->all(),
             'managers' => Employee::where('status', '!=', 'resigned')->when($self, fn (Builder $w) => $w->whereKeyNot($self?->id))->orderBy('name')->get(['id', 'name'])->all(),
             'users' => $this->company()->users()->orderBy('name')->get(['users.id', 'users.name'])->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name])->all(),
+            'contacts' => $this->contacts->active($this->company()),
+            'contacts_enabled' => $this->contacts->enabledFor($this->company()),
             'types' => Employee::TYPES, 'statuses' => Employee::STATUSES, 'civil' => Employee::CIVIL,
         ];
     }
@@ -158,7 +161,9 @@ class EmployeeController extends Controller
     private function validated(Request $request, int $companyId, ?Employee $employee = null): array
     {
         $own = fn (string $table) => Rule::exists($table, 'id')->where('company_id', $companyId);
+        $contactIds = array_column($this->contacts->active($this->company()), 'id');
         $data = $request->validate([
+            'contact_id' => ['nullable', 'integer', Rule::in($contactIds), Rule::unique('employees', 'contact_id')->ignore($employee?->id)],
             'name' => ['required', 'string', 'max:120'], 'department_id' => ['nullable', 'integer', $own('departments')], 'job_title' => ['nullable', 'string', 'max:120'],
             'employment_type' => ['required', Rule::in(Employee::TYPES)], 'status' => ['required', Rule::in(Employee::STATUSES)],
             'manager_id' => ['nullable', 'integer', $own('employees'), Rule::notIn($employee === null ? [] : [$employee->id])], 'hired_on' => ['required', 'date'], 'separated_on' => ['nullable', 'date', 'after_or_equal:hired_on'],
