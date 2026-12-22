@@ -35,11 +35,14 @@ class Role extends Model
         return $this->belongsToMany(User::class);
     }
 
-    /** Supports "*", exact names and "module.*" / "module.resource.*" wildcards. */
+    /** Supports "*", exact names, "module.*" / "module.resource.*" wildcards, and "*.view" (read-only everywhere). */
     public function grants(string $permission): bool
     {
         foreach ($this->permissions ?? [] as $granted) {
             if ($granted === '*' || $granted === $permission) {
+                return true;
+            }
+            if ($granted === '*.view' && Str::endsWith($permission, '.view')) {
                 return true;
             }
             if (Str::endsWith($granted, '.*') && Str::startsWith($permission, substr($granted, 0, -1))) {

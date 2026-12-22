@@ -36,7 +36,7 @@ function remove(role: RoleRow) {
     }
 }
 
-const summary = (r: RoleRow) => (r.permissions.includes('*') ? 'Full access' : `${r.permissions.length} permissions`);
+const summary = (r: RoleRow) => (r.permissions.includes('*') ? 'Full access' : `${r.permissions.length} permission${r.permissions.length === 1 ? '' : 's'}`);
 const pretty = (p: string) => p.split('.').slice(1).map(label).join(' · ');
 </script>
 
@@ -68,6 +68,9 @@ const pretty = (p: string) => p.split('.').slice(1).map(label).join(' · ');
                     <FormField label="Name" for="r-name" :error="form.errors.name"><Input id="r-name" v-model="form.name" required /></FormField>
                     <label class="flex items-center gap-2 text-sm font-medium">
                         <input v-model="form.permissions" type="checkbox" value="*" class="size-4 accent-primary" data-testid="perm-all"> Full access
+                    </label>
+                    <label class="flex items-center gap-2 text-sm font-medium">
+                        <input v-model="form.permissions" type="checkbox" value="*.view" class="size-4 accent-primary" :disabled="form.permissions.includes('*')" data-testid="perm-readonly"> View everything (read-only)
                     </label>
                     <fieldset v-for="(perms, group) in permissionGroups" :key="group" class="grid gap-1 rounded-xl border p-3" :disabled="form.permissions.includes('*')">
                         <legend class="px-1 text-sm font-semibold">{{ label(String(group)) }}</legend>

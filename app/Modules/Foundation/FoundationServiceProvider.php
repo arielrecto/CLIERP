@@ -30,6 +30,7 @@ class FoundationServiceProvider extends ServiceProvider
         'foundation.roles.view', 'foundation.roles.configure',
         'foundation.modules.view', 'foundation.modules.configure',
         'foundation.periods.view', 'foundation.periods.configure', 'foundation.periods.post_closed',
+        'foundation.payments.view', 'foundation.payments.configure',
         'foundation.numbering.view',
         'foundation.activity.view',
     ];
@@ -60,6 +61,8 @@ class FoundationServiceProvider extends ServiceProvider
                 ['title' => 'Users', 'icon' => 'users', 'href' => '/foundation/users', 'permission' => 'foundation.users.view'],
                 ['title' => 'Roles', 'icon' => 'shield', 'href' => '/foundation/roles', 'permission' => 'foundation.roles.view'],
                 ['title' => 'Modules', 'icon' => 'blocks', 'href' => '/foundation/modules', 'permission' => 'foundation.modules.view'],
+                ['title' => 'Payment terms', 'icon' => 'wallet', 'href' => '/foundation/payment-terms', 'permission' => 'foundation.payments.view'],
+                ['title' => 'Payment methods', 'icon' => 'banknote', 'href' => '/foundation/payment-methods', 'permission' => 'foundation.payments.view'],
                 ['title' => 'Fiscal periods', 'icon' => 'calendar', 'href' => '/foundation/periods', 'permission' => 'foundation.periods.view'],
                 ['title' => 'Document numbers', 'icon' => 'hash', 'href' => '/foundation/numbering', 'permission' => 'foundation.numbering.view'],
                 ['title' => 'Activity log', 'icon' => 'history', 'href' => '/foundation/activity', 'permission' => 'foundation.activity.view'],

@@ -130,6 +130,7 @@ class UserAndRoleTest extends TestCase
         $this->actingAs($auditor)->get(route('foundation.activity.index'))->assertOk();
         $this->actingAs($auditor)->get(route('foundation.periods.index'))->assertOk();
         $this->actingAs($auditor)->post(route('foundation.periods.store'), ['year' => 2031])->assertForbidden();
-        $this->actingAs($auditor)->get(route('foundation.users.index'))->assertForbidden();
+        $this->actingAs($auditor)->get(route('foundation.users.index'))->assertOk();
+        $this->actingAs($auditor)->post(route('foundation.users.store'), ['name' => 'X', 'email' => 'x@example.com', 'password' => 'password'])->assertForbidden();
     }
 }

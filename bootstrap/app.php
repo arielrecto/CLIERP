@@ -10,6 +10,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -19,6 +20,11 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
+
+        // Route-model binding must already know the working company, or an id from another company would resolve.
+        $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: ShareFoundationProps::class);
+        $middleware->prependToPriorityList(before: ShareFoundationProps::class, prepend: ResolveCompany::class);
+        $middleware->prependToPriorityList(before: ResolveCompany::class, prepend: EnsureUserActive::class);
 
         $middleware->web(append: [
             HandleAppearance::class,

@@ -44,6 +44,28 @@ class ModuleRegistry
         return $rows;
     }
 
+    /** True for a registered permission, "*", "*.view", or a "prefix.*" wildcard that covers at least one registered permission. */
+    public function isKnownPermission(string $permission): bool
+    {
+        $all = $this->permissions();
+        if (in_array($permission, ['*', '*.view', ...$all], true)) {
+            return true;
+        }
+        if (str_ends_with($permission, '.*')) {
+            $prefix = substr($permission, 0, -1);
+            foreach ($all as $known) {
+                if (str_starts_with($known, $prefix)) {
+                    return true;
+                }
+            }
+
+            // A module that is not installed in this codebase yet may still be named in a default role.
+            return in_array(substr($permission, 0, -2), array_column(config('modules.catalogue', []), 'key'), true);
+        }
+
+        return false;
+    }
+
     /** @return list<string> */
     public function permissions(): array
     {

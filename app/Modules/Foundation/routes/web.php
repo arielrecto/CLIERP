@@ -5,6 +5,8 @@ use App\Modules\Foundation\Http\Controllers\CompanyController;
 use App\Modules\Foundation\Http\Controllers\FiscalPeriodController;
 use App\Modules\Foundation\Http\Controllers\ModuleController;
 use App\Modules\Foundation\Http\Controllers\NumberingController;
+use App\Modules\Foundation\Http\Controllers\PaymentMethodController;
+use App\Modules\Foundation\Http\Controllers\PaymentTermController;
 use App\Modules\Foundation\Http\Controllers\RoleController;
 use App\Modules\Foundation\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
@@ -31,6 +33,13 @@ Route::middleware(['web', 'auth', 'verified'])->prefix('foundation')->name('foun
     Route::get('periods', [FiscalPeriodController::class, 'index'])->middleware('can:foundation.periods.view')->name('periods.index');
     Route::post('periods', [FiscalPeriodController::class, 'store'])->middleware('can:foundation.periods.configure')->name('periods.store');
     Route::put('periods/{period}', [FiscalPeriodController::class, 'update'])->middleware('can:foundation.periods.configure')->name('periods.update');
+
+    Route::get('payment-terms', [PaymentTermController::class, 'index'])->middleware('can:foundation.payments.view')->name('payment-terms.index');
+    Route::post('payment-terms', [PaymentTermController::class, 'store'])->middleware('can:foundation.payments.configure')->name('payment-terms.store');
+    Route::put('payment-terms/{paymentTerm}', [PaymentTermController::class, 'update'])->middleware('can:foundation.payments.configure')->name('payment-terms.update');
+    Route::get('payment-methods', [PaymentMethodController::class, 'index'])->middleware('can:foundation.payments.view')->name('payment-methods.index');
+    Route::post('payment-methods', [PaymentMethodController::class, 'store'])->middleware('can:foundation.payments.configure')->name('payment-methods.store');
+    Route::put('payment-methods/{paymentMethod}', [PaymentMethodController::class, 'update'])->middleware('can:foundation.payments.configure')->name('payment-methods.update');
 
     Route::get('numbering', [NumberingController::class, 'index'])->middleware('can:foundation.numbering.view')->name('numbering.index');
     Route::get('activity', [ActivityLogController::class, 'index'])->middleware('can:foundation.activity.view')->name('activity.index');

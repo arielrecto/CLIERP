@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 /** Creating a company also sets up its default roles and current fiscal year. */
 class CompanyProvisioner
 {
-    public function __construct(private FiscalPeriodService $periods, private ActivityLogger $log) {}
+    public function __construct(private FiscalPeriodService $periods, private PaymentDefaults $payments, private ActivityLogger $log) {}
 
     /** @param  array<string, mixed>  $attributes */
     public function create(array $attributes): Company
@@ -20,6 +20,7 @@ class CompanyProvisioner
             foreach (config('modules.default_roles') as $name => $permissions) {
                 Role::create(['company_id' => $company->id, 'name' => $name, 'permissions' => $permissions]);
             }
+            $this->payments->seed($company);
             $this->periods->generateYear($company, now($company->timezone)->year);
             $this->log->log('company.created', "Created company {$company->name}", $company, company: $company);
 

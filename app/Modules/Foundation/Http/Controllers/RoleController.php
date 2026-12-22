@@ -81,7 +81,7 @@ class RoleController extends Controller
             'permissions.*' => ['string'],
         ]);
         $permissions = $data['permissions'] ?? [];
-        if ($bad = array_diff($permissions, ['*', ...$this->registry->permissions()])) {
+        if ($bad = array_filter($permissions, fn (string $p) => ! $this->registry->isKnownPermission($p))) {
             throw ValidationException::withMessages(['permissions' => 'Unknown permission: '.implode(', ', $bad)]);
         }
 

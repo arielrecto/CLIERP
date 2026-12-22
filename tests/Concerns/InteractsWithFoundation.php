@@ -5,6 +5,7 @@ namespace Tests\Concerns;
 use App\Models\User;
 use App\Modules\Foundation\Models\Company;
 use App\Modules\Foundation\Models\Role;
+use App\Modules\Foundation\Services\CompanyModules;
 use App\Modules\Foundation\Services\CompanyProvisioner;
 
 trait InteractsWithFoundation
@@ -32,5 +33,13 @@ trait InteractsWithFoundation
         $user->roles()->attach($role->id);
 
         return $user;
+    }
+
+    /** Switch modules on for a company, in dependency order. */
+    protected function enableModules(Company $company, string ...$keys): void
+    {
+        foreach ($keys as $key) {
+            app(CompanyModules::class)->enable($company, $key);
+        }
     }
 }

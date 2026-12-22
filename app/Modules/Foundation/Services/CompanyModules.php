@@ -39,6 +39,7 @@ class CompanyModules
         }
 
         CompanyModule::firstOrCreate(['company_id' => $company->id, 'module' => $key]);
+        $this->registry->find($key)?->onEnable?->__invoke($company);
         $this->log->log('module.enabled', "Enabled module {$entry['name']}", $company, company: $company);
     }
 

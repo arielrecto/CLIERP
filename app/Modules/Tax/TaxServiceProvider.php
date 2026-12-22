@@ -1,0 +1,30 @@
+<?php
+
+namespace App\Modules\Tax;
+
+use App\Modules\Foundation\Models\Company;
+use App\Modules\Foundation\Services\ModuleRegistry;
+use App\Modules\Foundation\Support\ModuleDefinition;
+use App\Modules\Tax\Services\StarterTaxCodes;
+use Illuminate\Support\ServiceProvider;
+
+/** Tax codes and the VAT calculator. Needs Accounting because every code can post to a ledger account. */
+class TaxServiceProvider extends ServiceProvider
+{
+    public function boot(): void
+    {
+        $this->loadMigrationsFrom(__DIR__.'/Database/migrations');
+        $this->loadRoutesFrom(__DIR__.'/routes/web.php');
+
+        $this->app->make(ModuleRegistry::class)->register(new ModuleDefinition(
+            key: 'tax',
+            name: 'Tax management',
+            group: 'Finance',
+            icon: 'percent',
+            navigation: [['title' => 'Tax codes', 'icon' => 'percent', 'href' => '/tax/codes', 'permission' => 'tax.codes.view']],
+            permissions: ['tax.codes.view', 'tax.codes.configure'],
+            requires: ['accounting'],
+            onEnable: fn (Company $company) => $this->app->make(StarterTaxCodes::class)->seed($company),
+        ));
+    }
+}

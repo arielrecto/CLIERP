@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, router } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import PageHeader from '@/components/foundation/PageHeader.vue';
+import Pagination from '@/components/foundation/Pagination.vue';
 import { formatDateTime } from '@/lib/format';
 import type { ActivityRow, Paginated } from '@/types';
 
@@ -34,11 +35,6 @@ const run = () => router.get('/foundation/activity', { q: search.value || undefi
             </table>
         </div>
 
-        <nav v-if="logs.last_page > 1" class="flex flex-wrap gap-1" aria-label="Pagination">
-            <template v-for="(l, i) in logs.links" :key="i">
-                <Link v-if="l.url" :href="l.url" preserve-state class="rounded-md border px-3 py-1 text-sm" :class="l.active ? 'bg-primary text-primary-foreground' : 'bg-card'" v-html="l.label" />
-                <span v-else class="rounded-md border px-3 py-1 text-sm opacity-50" v-html="l.label" />
-            </template>
-        </nav>
+        <Pagination :page="logs" />
     </div>
 </template>

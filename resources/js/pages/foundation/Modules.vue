@@ -19,8 +19,11 @@ const groups = computed(() => {
 const errors = computed(() => Object.values(page.props.errors ?? {}) as string[]);
 const nameOf = (key: string) => props.modules.find((m) => m.key === key)?.name ?? key;
 
-function toggle(m: ModuleRow, enabled: boolean) {
-    router.put(`/foundation/modules/${m.key}`, { enabled }, { preserveScroll: true });
+// The checkbox flips in the browser before the server answers. If the server refuses (a missing dependency, say),
+// put it back to what the server says, or the switch would look on while the module is off.
+function toggle(m: ModuleRow, event: Event) {
+    const box = event.target as HTMLInputElement;
+    router.put(`/foundation/modules/${m.key}`, { enabled: box.checked }, { preserveScroll: true, onFinish: () => (box.checked = props.modules.find((x) => x.key === m.key)?.enabled ?? false) });
 }
 </script>
 
@@ -50,7 +53,7 @@ function toggle(m: ModuleRow, enabled: boolean) {
                             type="checkbox" role="switch" class="size-5 accent-primary"
                             :checked="m.enabled" :disabled="!m.installed || !can('foundation.modules.configure')"
                             :aria-label="`Enable ${m.name}`"
-                            @change="toggle(m, ($event.target as HTMLInputElement).checked)"
+                            @change="toggle(m, $event)"
                         >
                         {{ m.enabled ? 'On' : 'Off' }}
                     </label>

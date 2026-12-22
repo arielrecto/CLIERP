@@ -31,10 +31,10 @@ return [
 
     'default_roles' => [
         'Admin' => ['*'],
-        'Accountant' => ['foundation.periods.view', 'foundation.numbering.view', 'foundation.activity.view'],
-        'Purchasing' => [],
-        'Warehouse' => [],
-        'Sales' => [],
-        'External auditor' => ['foundation.periods.view', 'foundation.activity.view', 'foundation.companies.view'],
+        'Accountant' => ['foundation.periods.view', 'foundation.numbering.view', 'foundation.activity.view', 'foundation.payments.view', 'accounting.*', 'tax.*', 'contacts.*'],
+        'Purchasing' => ['foundation.payments.view', 'contacts.*', 'products.*'],
+        'Warehouse' => ['products.products.view', 'products.units.view'],
+        'Sales' => ['foundation.payments.view', 'contacts.*', 'products.products.view'],
+        'External auditor' => ['foundation.periods.view', 'foundation.activity.view', 'foundation.companies.view', '*.view'],
     ],
 ];
