@@ -38,7 +38,7 @@ const moduleGroups = computed(() =>
         <SidebarHeader>
             <SidebarMenu>
                 <SidebarMenuItem>
-                    <SidebarMenuButton size="lg" as-child>
+                    <SidebarMenuButton size="lg" as-child class="h-16">
                         <Link :href="dashboard()">
                             <AppLogo />
                         </Link>
