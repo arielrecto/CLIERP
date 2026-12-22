@@ -1,0 +1,82 @@
+<?php
+
+namespace App\Modules\Foundation;
+
+use App\Modules\Foundation\Http\Middleware\EnsureModuleEnabled;
+use App\Modules\Foundation\Listeners\LogAuthEvents;
+use App\Modules\Foundation\Services\CurrentCompany;
+use App\Modules\Foundation\Services\ModuleRegistry;
+use App\Modules\Foundation\Services\PermissionChecker;
+use App\Modules\Foundation\Support\ModuleDefinition;
+use Illuminate\Auth\Events\Failed;
+use Illuminate\Auth\Events\Lockout;
+use Illuminate\Auth\Events\Login;
+use Illuminate\Auth\Events\Logout;
+use Illuminate\Routing\Router;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\ServiceProvider;
+
+/**
+ * Foundation is the one module every install has. It owns companies, users, roles,
+ * fiscal periods, document numbers, the activity log and the per-company module switches.
+ * It depends on no other module; the others depend on it.
+ */
+class FoundationServiceProvider extends ServiceProvider
+{
+    public const PERMISSIONS = [
+        'foundation.companies.view', 'foundation.companies.create', 'foundation.companies.configure',
+        'foundation.users.view', 'foundation.users.create', 'foundation.users.configure',
+        'foundation.roles.view', 'foundation.roles.configure',
+        'foundation.modules.view', 'foundation.modules.configure',
+        'foundation.periods.view', 'foundation.periods.configure', 'foundation.periods.post_closed',
+        'foundation.numbering.view',
+        'foundation.activity.view',
+    ];
+
+    public function register(): void
+    {
+        $this->app->singleton(ModuleRegistry::class);
+        $this->app->scoped(CurrentCompany::class);
+        $this->app->scoped(PermissionChecker::class);
+    }
+
+    public function boot(Router $router): void
+    {
+        $this->loadMigrationsFrom(__DIR__.'/Database/migrations');
+        $this->loadRoutesFrom(__DIR__.'/routes/web.php');
+
+        // The web-group middleware (EnsureUserActive, ResolveCompany, ShareFoundationProps) is listed in bootstrap/app.php,
+        // because the framework rebuilds the group after providers boot.
+        $router->aliasMiddleware('module', EnsureModuleEnabled::class);
+
+        $this->app->make(ModuleRegistry::class)->register(new ModuleDefinition(
+            key: 'foundation',
+            name: 'Setup',
+            group: 'Setup',
+            icon: 'settings',
+            navigation: [
+                ['title' => 'Company', 'icon' => 'building', 'href' => '/foundation/companies', 'permission' => 'foundation.companies.view'],
+                ['title' => 'Users', 'icon' => 'users', 'href' => '/foundation/users', 'permission' => 'foundation.users.view'],
+                ['title' => 'Roles', 'icon' => 'shield', 'href' => '/foundation/roles', 'permission' => 'foundation.roles.view'],
+                ['title' => 'Modules', 'icon' => 'blocks', 'href' => '/foundation/modules', 'permission' => 'foundation.modules.view'],
+                ['title' => 'Fiscal periods', 'icon' => 'calendar', 'href' => '/foundation/periods', 'permission' => 'foundation.periods.view'],
+                ['title' => 'Document numbers', 'icon' => 'hash', 'href' => '/foundation/numbering', 'permission' => 'foundation.numbering.view'],
+                ['title' => 'Activity log', 'icon' => 'history', 'href' => '/foundation/activity', 'permission' => 'foundation.activity.view'],
+            ],
+            permissions: self::PERMISSIONS,
+            core: true,
+        ));
+
+        // Dotted abilities ("inventory.stock.view") are role permissions; plain Gate abilities are untouched.
+        Gate::before(function ($user, string $ability) {
+            return str_contains($ability, '.') ? app(PermissionChecker::class)->allows($user, $ability) : null;
+        });
+
+        $listener = LogAuthEvents::class;
+        Event::listen(Login::class, [$listener, 'onLogin']);
+        Event::listen(Logout::class, [$listener, 'onLogout']);
+        Event::listen(Failed::class, [$listener, 'onFailed']);
+        Event::listen(Lockout::class, [$listener, 'onLockout']);
+    }
+}

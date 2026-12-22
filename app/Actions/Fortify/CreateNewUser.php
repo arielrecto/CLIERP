@@ -24,10 +24,19 @@ class CreateNewUser implements CreatesNewUsers
             'password' => $this->passwordRules(),
         ])->validate();
 
-        return User::create([
+        // The very first account bootstraps the install: it becomes the super admin who creates the first company.
+        $isFirst = ! User::query()->exists();
+
+        $user = User::create([
             'name' => $input['name'],
             'email' => $input['email'],
             'password' => $input['password'],
         ]);
+
+        if ($isFirst) {
+            $user->forceFill(['is_super_admin' => true])->save();
+        }
+
+        return $user;
     }
 }

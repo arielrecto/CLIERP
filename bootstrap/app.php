@@ -2,6 +2,9 @@
 
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Modules\Foundation\Http\Middleware\EnsureUserActive;
+use App\Modules\Foundation\Http\Middleware\ResolveCompany;
+use App\Modules\Foundation\Http\Middleware\ShareFoundationProps;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -21,6 +24,9 @@ return Application::configure(basePath: dirname(__DIR__))
             HandleAppearance::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
+            EnsureUserActive::class,
+            ResolveCompany::class,
+            ShareFoundationProps::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
