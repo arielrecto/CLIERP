@@ -2,13 +2,16 @@
 
 namespace App\Modules\Accounting;
 
+use App\Modules\Accounting\Listeners\PostStockMovementToLedger;
 use App\Modules\Accounting\Services\StarterChart;
+use App\Modules\Foundation\Events\StockMovementRecorded;
 use App\Modules\Foundation\Models\Company;
 use App\Modules\Foundation\Services\ModuleRegistry;
 use App\Modules\Foundation\Support\ModuleDefinition;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
-/** Chart of accounts today; ledgers, journals and statements join in the next build step. */
+/** Chart of accounts and the general ledger. Statements, AP/AR and bank reconciliation join in later steps. */
 class AccountingServiceProvider extends ServiceProvider
 {
     public function boot(): void
@@ -16,13 +19,24 @@ class AccountingServiceProvider extends ServiceProvider
         $this->loadMigrationsFrom(__DIR__.'/Database/migrations');
         $this->loadRoutesFrom(__DIR__.'/routes/web.php');
 
+        Event::listen(StockMovementRecorded::class, PostStockMovementToLedger::class);
+
         $this->app->make(ModuleRegistry::class)->register(new ModuleDefinition(
             key: 'accounting',
             name: 'Accounting',
             group: 'Finance',
             icon: 'landmark',
-            navigation: [['title' => 'Chart of accounts', 'icon' => 'landmark', 'href' => '/accounting/accounts', 'permission' => 'accounting.accounts.view']],
-            permissions: ['accounting.accounts.view', 'accounting.accounts.configure'],
+            navigation: [
+                ['title' => 'Journal entries', 'icon' => 'book-open', 'href' => '/accounting/journals', 'permission' => 'accounting.journals.view'],
+                ['title' => 'Account ledger', 'icon' => 'book-text', 'href' => '/accounting/ledger', 'permission' => 'accounting.ledger.view'],
+                ['title' => 'Trial balance', 'icon' => 'scale', 'href' => '/accounting/trial-balance', 'permission' => 'accounting.ledger.view'],
+                ['title' => 'Chart of accounts', 'icon' => 'landmark', 'href' => '/accounting/accounts', 'permission' => 'accounting.accounts.view'],
+            ],
+            permissions: [
+                'accounting.accounts.view', 'accounting.accounts.configure',
+                'accounting.journals.view', 'accounting.journals.post', 'accounting.journals.reverse',
+                'accounting.ledger.view',
+            ],
             onEnable: fn (Company $company) => $this->app->make(StarterChart::class)->seed($company),
         ));
     }

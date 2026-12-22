@@ -13,7 +13,7 @@ return [
         ['key' => 'products', 'name' => 'Products', 'group' => 'Operations', 'requires' => []],
         ['key' => 'purchasing', 'name' => 'Purchasing', 'group' => 'Operations', 'requires' => []],
         ['key' => 'sales', 'name' => 'Sales', 'group' => 'Operations', 'requires' => []],
-        ['key' => 'inventory', 'name' => 'Inventory', 'group' => 'Operations', 'requires' => []],
+        ['key' => 'inventory', 'name' => 'Inventory', 'group' => 'Operations', 'requires' => ['products']],
         ['key' => 'logistics', 'name' => 'Logistics', 'group' => 'Operations', 'requires' => []],
         ['key' => 'accounting', 'name' => 'Accounting', 'group' => 'Finance', 'requires' => []],
         ['key' => 'tax', 'name' => 'Tax management', 'group' => 'Finance', 'requires' => ['accounting']],
@@ -31,9 +31,9 @@ return [
 
     'default_roles' => [
         'Admin' => ['*'],
-        'Accountant' => ['foundation.periods.view', 'foundation.numbering.view', 'foundation.activity.view', 'foundation.payments.view', 'accounting.*', 'tax.*', 'contacts.*'],
+        'Accountant' => ['foundation.periods.view', 'foundation.numbering.view', 'foundation.activity.view', 'foundation.payments.view', 'accounting.*', 'tax.*', 'contacts.*', 'inventory.stock.view', 'inventory.movements.view'],
         'Purchasing' => ['foundation.payments.view', 'contacts.*', 'products.*'],
-        'Warehouse' => ['products.products.view', 'products.units.view'],
+        'Warehouse' => ['products.products.view', 'products.units.view', 'inventory.*'],
         'Sales' => ['foundation.payments.view', 'contacts.*', 'products.products.view'],
         'External auditor' => ['foundation.periods.view', 'foundation.activity.view', 'foundation.companies.view', '*.view'],
     ],

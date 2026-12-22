@@ -68,7 +68,7 @@ class AccountController extends Controller
 
         $class = Account::classOf($data['code']);
         if (! array_key_exists($class, Account::CLASSES)) {
-            throw ValidationException::withMessages(['code' => 'The first digit must be 1, 2, 3, 4, 5 or 7 (assets, liabilities, equity, revenue, cost of goods sold, expenses).']);
+            throw ValidationException::withMessages(['code' => 'The first digit must be 1 to 8 except 9 (assets, liabilities, equity, revenue, cost of goods sold, cost of services, expenses, other items).']);
         }
 
         return [

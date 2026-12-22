@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * @property int $id
+ * @property int $company_id
  * @property string $sku
  * @property string $name
  * @property string|null $barcode

@@ -27,7 +27,7 @@ class ChartOfAccountsTest extends TestCase
         $this->enableModules($company, 'accounting');
 
         $accounts = Account::withoutGlobalScopes()->where('company_id', $company->id)->pluck('name', 'code');
-        $this->assertSame('Accounts Receivable', $accounts['11250']);
+        $this->assertSame('Accounts Receivables Trade – Current', $accounts['11250']);
         $this->assertSame('Output Tax', $accounts['21350']);
         $this->assertSame('Commission Expenses', $accounts['72260']);
         $this->assertSame('starter-unconfirmed', $company->fresh()->setting('coa_version'));
@@ -53,7 +53,7 @@ class ChartOfAccountsTest extends TestCase
         [, $admin] = $this->setUpCompany();
 
         $this->actingAs($admin)->get('/accounting/accounts')->assertInertia(fn (Assert $p) => $p
-            ->component('accounting/ChartOfAccounts')->where('coaVersion', 'starter-unconfirmed')->has('classes', 6)->has('accounts', 13));
+            ->component('accounting/ChartOfAccounts')->where('coaVersion', 'starter-unconfirmed')->has('classes', 8)->has('accounts', 27));
     }
 
     public function test_class_comes_from_the_first_digit_and_balance_defaults_by_class(): void
@@ -75,7 +75,7 @@ class ChartOfAccountsTest extends TestCase
         [, $admin] = $this->setUpCompany();
         $post = fn (array $d) => $this->actingAs($admin)->post('/accounting/accounts', $d + ['name' => 'X']);
 
-        $post(['code' => '60100'])->assertSessionHasErrors('code'); // no class 6
+        $post(['code' => '60100'])->assertSessionHasNoErrors(); // class 6 (cost of services) exists in the CDA chart
         $post(['code' => '90100'])->assertSessionHasErrors('code');
         $post(['code' => '123'])->assertSessionHasErrors('code');
         $post(['code' => 'ABCDE'])->assertSessionHasErrors('code');

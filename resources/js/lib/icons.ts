@@ -1,4 +1,4 @@
-import { Banknote, Blocks, Box, Building2, CalendarRange, Contact, Hash, History, Landmark, Package, Percent, Ruler, ShieldCheck, Users, Wallet } from '@lucide/vue';
+import { ArrowLeftRight, Banknote, Blocks, BookOpen, BookText, Box, Boxes, Building2, CalendarRange, Contact, Hash, History, Landmark, Package, Percent, Ruler, Scale, ShieldCheck, Users, Wallet, Warehouse } from '@lucide/vue';
 import type { LucideIcon } from '@lucide/vue';
 
 /** Modules name icons as plain strings in PHP; this maps them to components. Unknown names fall back to a box. */
@@ -17,6 +17,12 @@ const icons: Record<string, LucideIcon> = {
     ruler: Ruler,
     landmark: Landmark,
     percent: Percent,
+    'book-open': BookOpen,
+    'book-text': BookText,
+    scale: Scale,
+    warehouse: Warehouse,
+    boxes: Boxes,
+    'arrow-left-right': ArrowLeftRight,
 };
 
 export const iconFor = (name?: string): LucideIcon => (name && icons[name]) || Box;

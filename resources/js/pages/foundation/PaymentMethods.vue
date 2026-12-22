@@ -54,7 +54,7 @@ const directionLabel = (d: string) => (d === 'both' ? 'Receiving and paying' : '
                 <form class="grid gap-4" @submit.prevent="submit">
                     <FormField label="Name" for="m-name" :error="form.errors.name"><Input id="m-name" v-model="form.name" required /></FormField>
                     <FormField label="Used for" for="m-dir" :error="form.errors.direction"><NativeSelect id="m-dir" v-model="form.direction" :options="directions.map((v) => ({ value: v, label: directionLabel(v) }))" /></FormField>
-                    <FormField label="Ledger account code" for="m-acct" :error="form.errors.account_code"><Input id="m-acct" v-model="form.account_code" placeholder="e.g. 11120" /></FormField>
+                    <FormField label="Ledger account code" for="m-acct" :error="form.errors.account_code"><Input id="m-acct" v-model="form.account_code" placeholder="e.g. 11130" /></FormField>
                     <label class="flex items-center gap-2 text-sm"><input v-model="form.is_active" type="checkbox" class="size-4 accent-primary"> Active</label>
                     <DialogFooter><Button type="button" variant="outline" @click="open = false">Cancel</Button><Button type="submit" :disabled="form.processing" data-testid="save-method">Save</Button></DialogFooter>
                 </form>

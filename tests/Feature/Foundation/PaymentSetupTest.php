@@ -90,7 +90,7 @@ class PaymentSetupTest extends TestCase
         $admin = $this->userWithRole($this->makeCompany());
         $post = fn (array $d) => $this->actingAs($admin)->post(route('foundation.payment-methods.store'), $d);
 
-        $post(['name' => 'Bank transfer', 'direction' => 'both', 'account_code' => '11120'])->assertSessionHasNoErrors();
+        $post(['name' => 'Bank transfer', 'direction' => 'both', 'account_code' => '11130'])->assertSessionHasNoErrors();
         $post(['name' => 'X', 'direction' => 'pay_only'])->assertSessionHasErrors('direction');
         $post(['name' => 'Y', 'direction' => 'both', 'account_code' => 'cash'])->assertSessionHasErrors('account_code');
         $post(['name' => 'Cash', 'direction' => 'both'])->assertSessionHasErrors('name');
