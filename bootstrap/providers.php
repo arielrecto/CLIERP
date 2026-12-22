@@ -2,6 +2,7 @@
 
 use App\Modules\Accounting\AccountingServiceProvider;
 use App\Modules\Contacts\ContactsServiceProvider;
+use App\Modules\Employees\EmployeesServiceProvider;
 use App\Modules\Foundation\FoundationServiceProvider;
 use App\Modules\Inventory\InventoryServiceProvider;
 use App\Modules\Logistics\LogisticsServiceProvider;
@@ -17,6 +18,7 @@ return [
     FortifyServiceProvider::class,
     FoundationServiceProvider::class,
     ContactsServiceProvider::class,
+    EmployeesServiceProvider::class,
     ProductsServiceProvider::class,
     PurchasingServiceProvider::class,
     InventoryServiceProvider::class,

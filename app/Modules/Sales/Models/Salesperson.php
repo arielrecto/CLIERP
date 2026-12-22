@@ -7,12 +7,13 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * The person credited with a sale. Linked to an employee record once the Employees module exists; a contact may stand in until then.
+ * The person credited with a sale. May be linked to an employee when the Employees module is installed. The link is a plain id, resolved through EmployeeDirectory, so Sales never reads Employees tables.
  *
  * @property int $id
  * @property int $company_id
  * @property string $name
  * @property int|null $contact_id
+ * @property int|null $employee_id
  * @property string|null $territory
  * @property numeric-string $monthly_target
  * @property int|null $commission_plan_id
@@ -24,7 +25,7 @@ class Salesperson extends Model
 
     protected $table = 'salespeople';
 
-    protected $fillable = ['company_id', 'name', 'contact_id', 'territory', 'monthly_target', 'commission_plan_id', 'is_active'];
+    protected $fillable = ['company_id', 'name', 'contact_id', 'employee_id', 'territory', 'monthly_target', 'commission_plan_id', 'is_active'];
 
     protected function casts(): array
     {

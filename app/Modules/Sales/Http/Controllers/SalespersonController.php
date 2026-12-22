@@ -3,6 +3,7 @@
 namespace App\Modules\Sales\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Foundation\Contracts\EmployeeDirectory;
 use App\Modules\Foundation\Http\Concerns\ResolvesCompany;
 use App\Modules\Foundation\Services\ActivityLogger;
 use App\Modules\Foundation\Support\Toast;
@@ -18,7 +19,7 @@ class SalespersonController extends Controller
 {
     use ResolvesCompany;
 
-    public function __construct(private ActivityLogger $log) {}
+    public function __construct(private ActivityLogger $log, private EmployeeDirectory $employees) {}
 
     public function index(): Response
     {
@@ -26,12 +27,13 @@ class SalespersonController extends Controller
 
         return Inertia::render('sales/Salespeople', [
             'people' => Salesperson::with('plan:id,name')->orderBy('name')->get()->map(fn (Salesperson $p) => [
-                'id' => $p->id, 'name' => $p->name, 'territory' => $p->territory, 'target' => (string) $p->monthly_target, 'plan_id' => $p->commission_plan_id, 'plan' => $p->plan->name ?? null, 'is_active' => $p->is_active,
+                'id' => $p->id, 'name' => $p->name, 'territory' => $p->territory, 'target' => (string) $p->monthly_target, 'plan_id' => $p->commission_plan_id, 'plan' => $p->plan->name ?? null, 'is_active' => $p->is_active, 'employee_id' => $p->employee_id,
             ]),
             'plans' => CommissionPlan::orderBy('name')->get()->map(fn (CommissionPlan $c) => [
                 'id' => $c->id, 'name' => $c->name, 'kind' => $c->kind, 'rate' => (string) $c->rate, 'over_target_rate' => $c->over_target_rate, 'bonus' => $c->bonus, 'per_unit' => $c->per_unit, 'is_active' => $c->is_active,
             ]),
             'kinds' => CommissionPlan::KINDS,
+            'employees' => $this->employees->active($this->company()),
         ]);
     }
 
@@ -71,7 +73,11 @@ class SalespersonController extends Controller
     {
         $company = $this->company();
 
+        $staff = collect($this->employees->active($company))->keyBy('id');
+        $request->merge(['name' => trim((string) $request->input('name')) ?: ($staff[(int) $request->input('employee_id')]['name'] ?? '')]);
+
         $data = $request->validate([
+            'employee_id' => ['nullable', 'integer', Rule::in($staff->keys()->all())],
             'name' => ['required', 'string', 'max:120', Rule::unique('salespeople', 'name')->where('company_id', $company->id)->ignore($person?->id)],
             'territory' => ['nullable', 'string', 'max:120'], 'monthly_target' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
             'commission_plan_id' => ['nullable', 'integer', Rule::exists('commission_plans', 'id')->where('company_id', $company->id)], 'is_active' => ['boolean'],

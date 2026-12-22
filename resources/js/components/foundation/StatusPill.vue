@@ -23,6 +23,8 @@ const tone = computed(
             amended: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
             fully_depreciated: 'bg-muted text-muted-foreground',
             disposed: 'bg-muted text-muted-foreground',
+            on_leave: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+            resigned: 'bg-muted text-muted-foreground',
             unpaid: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
             to_deposit: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
             deposited: 'bg-sky-500/15 text-sky-700 dark:text-sky-300',

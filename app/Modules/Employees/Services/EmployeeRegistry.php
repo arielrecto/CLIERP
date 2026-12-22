@@ -1,0 +1,29 @@
+<?php
+
+namespace App\Modules\Employees\Services;
+
+use App\Modules\Employees\Models\Employee;
+use App\Modules\Foundation\Contracts\EmployeeDirectory;
+use App\Modules\Foundation\Models\Company;
+use App\Modules\Foundation\Services\CompanyModules;
+
+/** The answer Employees gives to other modules through the Foundation contract. */
+class EmployeeRegistry implements EmployeeDirectory
+{
+    public function __construct(private CompanyModules $modules) {}
+
+    public function enabledFor(Company $company): bool
+    {
+        return $this->modules->isEnabled($company, 'employees');
+    }
+
+    public function active(Company $company): array
+    {
+        if (! $this->enabledFor($company)) {
+            return [];
+        }
+
+        return array_values(Employee::withoutGlobalScopes()->where('company_id', $company->id)->where('status', '!=', 'resigned')->orderBy('name')->get()
+            ->map(fn (Employee $e) => ['id' => $e->id, 'code' => $e->code, 'name' => $e->name, 'position' => $e->job_title])->all());
+    }
+}

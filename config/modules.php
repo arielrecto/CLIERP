@@ -36,6 +36,7 @@ return [
         'Warehouse' => ['products.products.view', 'products.units.view', 'inventory.*', 'purchasing.orders.view', 'purchasing.receipts.*', 'purchasing.returns.view', 'purchasing.returns.create', 'logistics.deliveries.view', 'logistics.deliveries.create', 'logistics.deliveries.dispatch', 'logistics.vehicles.view', 'logistics.schedule.view', 'sales.orders.view'],
         'Dispatcher' => ['products.products.view', 'inventory.stock.view', 'inventory.warehouses.view', 'sales.orders.view', 'logistics.*'],
         'Sales' => ['foundation.payments.view', 'contacts.*', 'products.products.view', 'inventory.stock.view', 'sales.*'],
+        'HR' => ['contacts.contacts.view', 'employees.*'],
         'External auditor' => ['foundation.periods.view', 'foundation.activity.view', 'foundation.companies.view', '*.view'],
     ],
 ];

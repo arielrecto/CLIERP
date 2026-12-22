@@ -13,13 +13,13 @@ import { usePermissions } from '@/composables/usePermissions';
 import { formatMoney, label } from '@/lib/format';
 
 type Plan = { id: number; name: string; kind: string; rate: string; over_target_rate: string | null; bonus: string | null; per_unit: string | null; is_active: boolean };
-const props = defineProps<{ people: { id: number; name: string; territory: string | null; target: string; plan_id: number | null; plan: string | null; is_active: boolean }[]; plans: Plan[]; kinds: string[] }>();
+const props = defineProps<{ people: { id: number; name: string; territory: string | null; target: string; plan_id: number | null; plan: string | null; is_active: boolean }[]; plans: Plan[]; kinds: string[]; employees: { id: number; code: string; name: string; position: string | null }[] }>();
 const { can } = usePermissions();
 const describe = (p: Plan) => ({ flat: `${Number(p.rate)}% of net sales`, tiered: `${Number(p.rate)}% up to target, ${Number(p.over_target_rate ?? p.rate)}% beyond`, bonus: `${Number(p.rate)}% plus ${formatMoney(Number(p.bonus ?? 0))} when target is met`, per_unit: `${formatMoney(Number(p.per_unit ?? 0))} per unit` })[p.kind] ?? p.kind;
 
 const open = ref(false);
-const form = useForm({ name: '', territory: '', monthly_target: '', commission_plan_id: '' });
-const save = () => form.transform((d) => ({ ...d, territory: d.territory || null, monthly_target: d.monthly_target || null, commission_plan_id: d.commission_plan_id || null }))
+const form = useForm({ employee_id: '', name: '', territory: '', monthly_target: '', commission_plan_id: '' });
+const save = () => form.transform((d) => ({ ...d, employee_id: d.employee_id || null, territory: d.territory || null, monthly_target: d.monthly_target || null, commission_plan_id: d.commission_plan_id || null }))
     .post('/sales/salespeople', { preserveScroll: true, onSuccess: () => { open.value = false; form.reset(); } });
 
 const planOpen = ref(false);
@@ -54,7 +54,8 @@ const savePlan = () => plan.transform((d) => ({ ...d, rate: d.rate || null, over
             <DialogContent class="sm:max-w-md">
                 <DialogHeader><DialogTitle>Add a salesperson</DialogTitle><DialogDescription>They can then be picked on sales orders.</DialogDescription></DialogHeader>
                 <form class="grid gap-4" @submit.prevent="save">
-                    <FormField label="Name" for="sp-name" :error="form.errors.name"><Input id="sp-name" v-model="form.name" required /></FormField>
+                    <FormField v-if="employees.length" label="Employee" for="sp-emp" :error="form.errors.employee_id"><NativeSelect id="sp-emp" v-model="form.employee_id" :options="[{ value: '', label: 'Not an employee' }, ...employees.map((e) => ({ value: String(e.id), label: `${e.name} · ${e.code}` }))]" /></FormField>
+                    <FormField :label="form.employee_id ? 'Name (optional, uses the employee name)' : 'Name'" for="sp-name" :error="form.errors.name"><Input id="sp-name" v-model="form.name" :required="!form.employee_id" /></FormField>
                     <FormField label="Territory" for="sp-terr"><Input id="sp-terr" v-model="form.territory" /></FormField>
                     <FormField label="Monthly target" for="sp-target"><Input id="sp-target" v-model="form.monthly_target" type="number" step="0.01" min="0" /></FormField>
                     <FormField label="Commission plan" for="sp-plan" :error="form.errors.commission_plan_id"><NativeSelect id="sp-plan" v-model="form.commission_plan_id" :options="[{ value: '', label: 'No plan' }, ...plans.map((p) => ({ value: String(p.id), label: p.name }))]" /></FormField>

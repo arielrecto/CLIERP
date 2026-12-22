@@ -34,7 +34,7 @@ class CompanyTest extends TestCase
 
         $company = Company::where('name', 'Sunrise Coop')->firstOrFail();
         $this->assertSame('fifo', $company->setting('costing'));
-        $this->assertEqualsCanonicalizing(['Admin', 'Accountant', 'Purchasing', 'Warehouse', 'Dispatcher', 'Sales', 'External auditor'], $company->roles()->pluck('name')->all());
+        $this->assertEqualsCanonicalizing(['Admin', 'Accountant', 'Purchasing', 'Warehouse', 'Dispatcher', 'Sales', 'HR', 'External auditor'], $company->roles()->pluck('name')->all());
         $this->assertSame(12, FiscalPeriod::where('company_id', $company->id)->count());
         $this->assertTrue($root->roles()->where('name', 'Admin')->exists());
         $this->assertDatabaseHas('activity_logs', ['event' => 'company.created', 'company_id' => $company->id]);
