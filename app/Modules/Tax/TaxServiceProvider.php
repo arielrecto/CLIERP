@@ -28,8 +28,12 @@ class TaxServiceProvider extends ServiceProvider
             name: 'Tax management',
             group: 'Finance',
             icon: 'percent',
-            navigation: [['title' => 'Tax codes', 'icon' => 'percent', 'href' => '/tax/codes', 'permission' => 'tax.codes.view']],
-            permissions: ['tax.codes.view', 'tax.codes.configure'],
+            navigation: [
+                ['title' => 'Tax codes', 'icon' => 'percent', 'href' => '/tax/codes', 'permission' => 'tax.codes.view'],
+                ['title' => 'Tax reports', 'icon' => 'file-bar-chart', 'href' => '/tax/reports', 'permission' => 'tax.reports.view'],
+                ['title' => 'BIR filings', 'icon' => 'calendar-days', 'href' => '/tax/filings', 'permission' => 'tax.filings.view'],
+            ],
+            permissions: ['tax.codes.view', 'tax.codes.configure', 'tax.reports.view', 'tax.filings.view', 'tax.filings.manage'],
             requires: ['accounting'],
             onEnable: fn (Company $company) => $this->app->make(StarterTaxCodes::class)->seed($company),
         ));

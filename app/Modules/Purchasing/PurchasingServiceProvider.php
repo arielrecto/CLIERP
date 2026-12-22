@@ -7,10 +7,12 @@ use App\Modules\Foundation\Contracts\IncomingGoods;
 use App\Modules\Foundation\Models\Company;
 use App\Modules\Foundation\Services\ModuleRegistry;
 use App\Modules\Foundation\Support\ModuleDefinition;
+use App\Modules\Foundation\Support\TaxableLedger;
 use App\Modules\Purchasing\Services\ApprovalPolicy;
 use App\Modules\Purchasing\Services\DashboardWidgets;
 use App\Modules\Purchasing\Services\DefaultApprovalRules;
 use App\Modules\Purchasing\Services\ExpectedReceipts;
+use App\Modules\Purchasing\Services\PurchaseTaxEntries;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -22,6 +24,7 @@ class PurchasingServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(IncomingGoods::class, ExpectedReceipts::class);
+        $this->app->tag([PurchaseTaxEntries::class], TaxableLedger::TAG);
     }
 
     public function boot(): void

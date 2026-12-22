@@ -8,9 +8,11 @@ use App\Modules\Foundation\Models\Company;
 use App\Modules\Foundation\Services\ModuleRegistry;
 use App\Modules\Foundation\Support\ModuleDefinition;
 use App\Modules\Foundation\Support\ReservationBook;
+use App\Modules\Foundation\Support\TaxableLedger;
 use App\Modules\Sales\Listeners\RecordOrderDelivery;
 use App\Modules\Sales\Services\DashboardWidgets;
 use App\Modules\Sales\Services\OrderReservations;
+use App\Modules\Sales\Services\SalesTaxEntries;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
@@ -23,6 +25,7 @@ class SalesServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->tag([OrderReservations::class], ReservationBook::TAG);
+        $this->app->tag([SalesTaxEntries::class], TaxableLedger::TAG);
     }
 
     public function boot(): void

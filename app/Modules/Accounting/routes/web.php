@@ -4,6 +4,7 @@ use App\Modules\Accounting\Http\Controllers\AccountController;
 use App\Modules\Accounting\Http\Controllers\BankReconciliationController;
 use App\Modules\Accounting\Http\Controllers\JournalController;
 use App\Modules\Accounting\Http\Controllers\LedgerController;
+use App\Modules\Accounting\Http\Controllers\StatementController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['web', 'auth', 'verified', 'module:accounting'])->prefix('accounting')->name('accounting.')->group(function () {
@@ -19,5 +20,6 @@ Route::middleware(['web', 'auth', 'verified', 'module:accounting'])->prefix('acc
     Route::post('bank-reconciliation', [BankReconciliationController::class, 'store'])->middleware('can:accounting.bank.reconcile')->name('bank.store');
 
     Route::get('ledger', [LedgerController::class, 'account'])->middleware('can:accounting.ledger.view')->name('ledger.account');
+    Route::get('statements', [StatementController::class, 'index'])->middleware('can:accounting.statements.view')->name('statements');
     Route::get('trial-balance', [LedgerController::class, 'trialBalance'])->middleware('can:accounting.ledger.view')->name('ledger.trial');
 });

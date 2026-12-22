@@ -5,6 +5,7 @@ namespace App\Modules\Foundation;
 use App\Modules\Foundation\Contracts\DeliveryRequests;
 use App\Modules\Foundation\Contracts\IncomingGoods;
 use App\Modules\Foundation\Contracts\StockReservations;
+use App\Modules\Foundation\Contracts\TaxableTransactions;
 use App\Modules\Foundation\Http\Middleware\EnsureModuleEnabled;
 use App\Modules\Foundation\Listeners\LogAuthEvents;
 use App\Modules\Foundation\Services\CurrentCompany;
@@ -14,6 +15,7 @@ use App\Modules\Foundation\Support\ModuleDefinition;
 use App\Modules\Foundation\Support\NoDeliveryRequests;
 use App\Modules\Foundation\Support\NoIncomingGoods;
 use App\Modules\Foundation\Support\ReservationBook;
+use App\Modules\Foundation\Support\TaxableLedger;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Auth\Events\Login;
@@ -50,6 +52,7 @@ class FoundationServiceProvider extends ServiceProvider
         $this->app->bind(IncomingGoods::class, NoIncomingGoods::class);
         $this->app->bind(StockReservations::class, ReservationBook::class);
         $this->app->bind(DeliveryRequests::class, NoDeliveryRequests::class);
+        $this->app->bind(TaxableTransactions::class, TaxableLedger::class);
     }
 
     public function boot(Router $router): void
