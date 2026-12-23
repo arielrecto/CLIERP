@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
 import { ref } from 'vue';
 import FormField from '@/components/foundation/FormField.vue';
@@ -50,7 +50,7 @@ const convert = () => converting.value && router.post(`/sales/quotations/${conve
         <div class="grid gap-3">
             <article v-for="q in quotations.data" :key="q.id" class="rounded-2xl border bg-card p-4" :data-testid="`quotation-${q.number}`">
                 <div class="flex flex-wrap items-start justify-between gap-3">
-                    <div><h3 class="font-heading text-base font-semibold">{{ q.number }} <span class="font-normal text-muted-foreground">· {{ q.customer }}</span></h3><p class="text-sm text-muted-foreground">{{ q.date }}, valid until {{ q.valid_until }}</p></div>
+                    <div><h3 class="font-heading text-base font-semibold"><Link :href="`/sales/quotations/${q.id}`" class="hover:underline" data-testid="quotation-link">{{ q.number }}</Link> <span class="font-normal text-muted-foreground">· {{ q.customer }}</span></h3><p class="text-sm text-muted-foreground">{{ q.date }}, valid until {{ q.valid_until }}</p></div>
                     <div class="flex items-center gap-3"><b class="tabular-nums">{{ formatMoney(Number(q.total)) }}</b><StatusPill :status="q.status" /></div>
                 </div>
                 <ul class="mt-3 grid gap-1 text-sm">

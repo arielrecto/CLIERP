@@ -11,6 +11,7 @@ Route::middleware(['web', 'auth', 'verified', 'module:logistics'])->prefix('logi
 
     Route::get('deliveries', [DeliveryController::class, 'index'])->middleware('can:logistics.deliveries.view')->name('deliveries.index');
     Route::post('deliveries', [DeliveryController::class, 'store'])->middleware('can:logistics.deliveries.create')->name('deliveries.store');
+    Route::get('deliveries/{delivery}', [DeliveryController::class, 'show'])->whereNumber('delivery')->middleware('can:logistics.deliveries.view')->name('deliveries.show');
     Route::post('deliveries/{delivery}/ready', [DeliveryController::class, 'ready'])->middleware('can:logistics.deliveries.create')->name('deliveries.ready');
     Route::post('deliveries/{delivery}/schedule', [DeliveryController::class, 'schedule'])->middleware('can:logistics.deliveries.dispatch')->name('deliveries.schedule');
     Route::post('deliveries/{delivery}/load', [DeliveryController::class, 'load'])->middleware('can:logistics.deliveries.dispatch')->name('deliveries.load');

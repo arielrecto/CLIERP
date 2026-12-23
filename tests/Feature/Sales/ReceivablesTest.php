@@ -15,6 +15,7 @@ use App\Modules\Sales\Models\SalesInvoice;
 use App\Modules\Sales\Models\SalesOrder;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia;
 use Tests\Concerns\InteractsWithFoundation;
 use Tests\Concerns\MakesStock;
 use Tests\TestCase;
@@ -56,10 +57,14 @@ class ReceivablesTest extends TestCase
         $invoice = SalesInvoice::withoutGlobalScopes()->firstOrFail();
         $this->assertSame('draft', $invoice->status);
         $this->assertSame('2026-03-12', $invoice->invoice_date->toDateString());
+        $this->get("/sales/invoices/{$invoice->id}")->assertOk()->assertInertia(fn (AssertableInertia $p) => $p->component('sales/Invoice')->where('invoice.number', $invoice->number)->where('invoice.order.id', $order->id)->has('invoice.lines', 1));
+        $this->put("/sales/invoices/{$invoice->id}", ['due_date' => '2026-04-30', 'notes' => 'Net 30'])->assertSessionHasNoErrors();
+        $this->assertSame('2026-04-30', $invoice->fresh()->due_date->toDateString());
         $this->actingAs($admin)->post('/sales/invoices', ['sales_order_id' => $order->id, 'invoice_date' => '2026-03-12'])->assertSessionHasErrors('sales_order_id'); // all invoiced
 
         $this->actingAs($admin)->post("/sales/invoices/{$invoice->id}/post")->assertSessionHasNoErrors();
         $invoice->refresh();
+        $this->put("/sales/invoices/{$invoice->id}", ['due_date' => '2026-05-30'])->assertSessionHasErrors('status'); // posted invoices are locked
         $this->assertSame('posted', $invoice->status);
         $this->assertNotNull($invoice->journal_number);
         $total = (string) $invoice->total;

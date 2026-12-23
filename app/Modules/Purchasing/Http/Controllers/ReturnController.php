@@ -48,6 +48,27 @@ class ReturnController extends Controller
         ]);
     }
 
+    public function show(VendorReturn $return): Response
+    {
+        $company = $this->company();
+        $directory = app()->bound(WarehouseDirectory::class) ? app(WarehouseDirectory::class) : null;
+        $names = collect($directory && $directory->enabledFor($company) ? $directory->active($company) : [])->pluck('name', 'id');
+        $return->load(['vendor:id,name', 'order:id,number', 'lines.orderLine.product:id,sku,name']);
+        $lines = [];
+        foreach ($return->lines as $l) {
+            $lines[] = ['sku' => $l->orderLine->product?->sku, 'name' => $l->orderLine->product?->name, 'quantity' => (string) $l->quantity];
+        }
+
+        return Inertia::render('purchasing/VendorReturn', [
+            'vendorReturn' => [
+                'id' => $return->id, 'number' => $return->number, 'vendor' => $return->vendor?->name, 'vendor_id' => $return->vendor_id,
+                'order' => ['id' => $return->order->id, 'number' => $return->order->number], 'date' => $return->return_date->toDateString(), 'reason' => $return->reason,
+                'status' => $return->status, 'amount' => (string) $return->amount, 'vat' => (string) $return->vat, 'debit_memo' => $return->debit_memo_number, 'journal' => $return->journal_number,
+                'warehouse' => $return->warehouse_id ? ($names[$return->warehouse_id] ?? null) : null, 'decision_note' => $return->decision_note, 'lines' => $lines,
+            ],
+        ]);
+    }
+
     public function store(Request $request, PurchaseOrder $order): RedirectResponse
     {
         $company = $this->company();
@@ -58,7 +79,7 @@ class ReturnController extends Controller
         $ret = $this->guard(fn () => $this->service->request($company, $order, $data['lines'], CarbonImmutable::parse($data['date'], $company->timezone), $data['reason'], $data['warehouse_id'] ?? null, $this->user($request)));
         Toast::success("Requested {$ret->number}. It needs approval before stock and the ledger change.");
 
-        return back();
+        return to_route('purchasing.returns.show', $ret);
     }
 
     public function approve(Request $request, VendorReturn $return): RedirectResponse

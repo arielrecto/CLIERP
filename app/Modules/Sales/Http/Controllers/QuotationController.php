@@ -8,6 +8,7 @@ use App\Modules\Foundation\Http\Concerns\ResolvesCompany;
 use App\Modules\Foundation\Support\Toast;
 use App\Modules\Sales\Http\Concerns\ReportsSalesRuleBreaks;
 use App\Modules\Sales\Models\Quotation;
+use App\Modules\Sales\Models\SalesOrder;
 use App\Modules\Sales\Services\QuotationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -50,6 +51,34 @@ class QuotationController extends Controller
         $q = $this->guard(fn () => $this->service->create($this->company(), $this->user($request), $data), 'lines');
         Toast::success("Created {$q->number}.");
 
+        return to_route('sales.quotations.show', $q);
+    }
+
+    public function show(Quotation $quotation): Response
+    {
+        $company = $this->company();
+        $today = now($company->timezone)->toDateString();
+        $quotation->load(['customer:id,name', 'lines.product.salesUnit:id,abbreviation', 'lines.product.baseUnit:id,abbreviation']);
+        $order = SalesOrder::where('quotation_id', $quotation->id)->first();
+
+        return Inertia::render('sales/Quotation', [
+            'quotation' => [
+                'id' => $quotation->id, 'number' => $quotation->number, 'customer' => $quotation->customer?->name, 'customer_id' => $quotation->contact_id,
+                'date' => $quotation->quote_date->toDateString(), 'valid_until' => $quotation->valid_until->toDateString(),
+                'status' => $quotation->status === Quotation::SENT && $quotation->valid_until->toDateString() < $today ? 'expired' : $quotation->status,
+                'subtotal' => (string) $quotation->subtotal, 'tax' => (string) $quotation->tax_total, 'total' => (string) $quotation->total, 'notes' => $quotation->notes,
+                'lines' => SalesFormData::lines($quotation), 'order' => $order ? ['id' => $order->id, 'number' => $order->number] : null,
+            ],
+            'warehouses' => $this->form->for($company)['warehouses'],
+        ]);
+    }
+
+    public function update(Request $request, Quotation $quotation): RedirectResponse
+    {
+        $data = $request->validate(['valid_until' => ['required', 'date', 'after_or_equal:'.$quotation->quote_date->toDateString()], 'notes' => ['nullable', 'string', 'max:255']]);
+        $this->guard(fn () => $this->service->update($quotation, $data), 'status');
+        Toast::success("{$quotation->number} saved.");
+
         return back();
     }
 
@@ -83,7 +112,7 @@ class QuotationController extends Controller
         $order = $this->guard(fn () => $this->service->convert($this->company(), $this->user($request), $quotation, isset($data['warehouse_id']) ? (int) $data['warehouse_id'] : null));
         Toast::success("{$quotation->number} became {$order->number}. Approve it to set the stock aside.");
 
-        return redirect('/sales/orders');
+        return to_route('sales.orders.show', $order);
     }
 
     private function user(Request $request): User

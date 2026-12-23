@@ -35,6 +35,18 @@ class RequisitionService
         });
     }
 
+    /**
+     * A draft's need-by date and notes can still change; the lines stay as requested.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function update(Requisition $pr, User $user, array $data): void
+    {
+        $this->expect($pr, [Requisition::DRAFT], 'edited');
+        $pr->update(['department' => $data['department'], 'need_by' => $data['need_by'] ?? null, 'notes' => $data['notes'] ?? null]);
+        $this->log->log('requisition.updated', "Updated {$pr->number}", $pr, userId: $user->id);
+    }
+
     public function submit(Requisition $pr, User $user): void
     {
         $this->expect($pr, [Requisition::DRAFT], 'submitted');

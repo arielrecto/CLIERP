@@ -8,6 +8,7 @@ use App\Modules\Foundation\Http\Concerns\ResolvesCompany;
 use App\Modules\Foundation\Support\Toast;
 use App\Modules\Sales\Http\Concerns\ReportsSalesRuleBreaks;
 use App\Modules\Sales\Models\CreditNote;
+use App\Modules\Sales\Models\ReceiptAllocation;
 use App\Modules\Sales\Models\SalesInvoice;
 use App\Modules\Sales\Models\SalesOrder;
 use App\Modules\Sales\Services\CreditNoteService;
@@ -66,6 +67,45 @@ class InvoiceController extends Controller
         $invoice = $this->guard(fn () => $this->invoices->createFromOrder($company, $this->user($request), $order, CarbonImmutable::parse($data['invoice_date'], $company->timezone)), 'sales_order_id');
         Toast::success("Created draft {$invoice->number}. Post it to put it on the customer's account.");
 
+        return to_route('sales.invoices.show', $invoice);
+    }
+
+    public function show(SalesInvoice $invoice): Response
+    {
+        $company = $this->company();
+        $invoice->load(['customer:id,name', 'lines.product:id,name', 'order:id,number']);
+        $lines = [];
+        foreach ($invoice->lines as $l) {
+            $lines[] = ['id' => $l->id, 'name' => $l->product->name ?? '', 'quantity' => (string) $l->quantity, 'credited' => (string) $l->credited_quantity, 'price' => (string) $l->unit_price, 'amount' => (string) $l->amount];
+        }
+        $notes = [];
+        foreach (CreditNote::where('sales_invoice_id', $invoice->id)->orderBy('id')->get() as $n) {
+            $notes[] = ['id' => $n->id, 'number' => $n->number, 'date' => $n->note_date->toDateString(), 'reason' => $n->reason, 'total' => (string) $n->total];
+        }
+        $payments = [];
+        foreach (ReceiptAllocation::with('receipt:id,number,receipt_date')->where('sales_invoice_id', $invoice->id)->orderBy('id')->get() as $a) {
+            $payments[] = ['number' => $a->receipt->number ?? '', 'date' => $a->receipt?->receipt_date->toDateString(), 'amount' => (string) $a->amount];
+        }
+
+        return Inertia::render('sales/Invoice', [
+            'invoice' => [
+                'id' => $invoice->id, 'number' => $invoice->number, 'customer' => $invoice->customer?->name, 'customer_id' => $invoice->contact_id,
+                'order' => $invoice->order ? ['id' => $invoice->order->id, 'number' => $invoice->order->number] : null, 'date' => $invoice->invoice_date->toDateString(), 'due' => $invoice->due_date->toDateString(),
+                'status' => $invoice->status, 'subtotal' => (string) $invoice->subtotal, 'tax' => (string) $invoice->tax_total, 'total' => (string) $invoice->total, 'paid' => (string) $invoice->paid_amount,
+                'credited' => (string) $invoice->credited_amount, 'balance' => $invoice->balance(), 'notes' => $invoice->notes, 'journal' => $invoice->journal_number,
+                'overdue' => $invoice->status === SalesInvoice::POSTED && bccomp($invoice->balance(), '0', 2) > 0 && $invoice->due_date->lt(now($company->timezone)->startOfDay()),
+                'lines' => $lines, 'credit_notes' => $notes, 'payments' => $payments,
+            ],
+            'today' => now($company->timezone)->toDateString(),
+        ]);
+    }
+
+    public function update(Request $request, SalesInvoice $invoice): RedirectResponse
+    {
+        $data = $request->validate(['due_date' => ['required', 'date', 'after_or_equal:'.$invoice->invoice_date->toDateString()], 'notes' => ['nullable', 'string', 'max:255']]);
+        $this->guard(fn () => $this->invoices->update($invoice, $data), 'status');
+        Toast::success("{$invoice->number} saved.");
+
         return back();
     }
 
@@ -82,7 +122,7 @@ class InvoiceController extends Controller
         $this->guard(fn () => $this->invoices->discard($invoice));
         Toast::success('Discarded the draft invoice.');
 
-        return back();
+        return to_route('sales.invoices.index');
     }
 
     public function credit(Request $request, SalesInvoice $invoice): RedirectResponse

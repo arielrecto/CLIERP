@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { Plus, Trash2 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import FormField from '@/components/foundation/FormField.vue';
@@ -66,7 +66,7 @@ const saveFail = () => failing.value && fail.post(`/logistics/deliveries/${faili
             <article v-for="d in deliveries.data" :key="d.id" class="rounded-2xl border bg-card p-4" :data-testid="`delivery-${d.number}`">
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                        <h3 class="font-heading text-base font-semibold">{{ d.number }} <span class="font-normal text-muted-foreground">· {{ d.customer }}</span></h3>
+                        <h3 class="font-heading text-base font-semibold"><Link :href="`/logistics/deliveries/${d.id}`" class="hover:underline" data-testid="delivery-link">{{ d.number }}</Link> <span class="font-normal text-muted-foreground">· {{ d.customer }}</span></h3>
                         <p class="text-sm text-muted-foreground">{{ d.address }}{{ d.phone ? ` · ${d.phone}` : '' }}{{ d.reference ? ` · Ref ${d.reference}` : '' }}</p>
                     </div>
                     <StatusPill :status="d.status" />

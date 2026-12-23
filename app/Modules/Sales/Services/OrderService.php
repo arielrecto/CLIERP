@@ -66,6 +66,23 @@ class OrderService
         });
     }
 
+    /**
+     * A draft's delivery details can still change; once approved, stock and credit are set aside against them.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function update(SalesOrder $order, array $data): void
+    {
+        $this->expect($order, [SalesOrder::DRAFT], 'Only a draft order can be changed.');
+        $order->update([
+            'salesperson_id' => (int) ($data['salesperson_id'] ?? 0) ?: null,
+            'delivery_date' => $data['delivery_date'] ?? null,
+            'warehouse_id' => (int) ($data['warehouse_id'] ?? 0) ?: $order->warehouse_id,
+            'delivery_address' => $data['delivery_address'] ?? null,
+            'notes' => $data['notes'] ?? null,
+        ]);
+    }
+
     public function approve(Company $company, User $user, SalesOrder $order): void
     {
         $this->expect($order, [SalesOrder::DRAFT], 'Only a draft can be approved.');

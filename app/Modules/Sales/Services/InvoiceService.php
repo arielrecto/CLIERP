@@ -55,6 +55,19 @@ class InvoiceService
         });
     }
 
+    /**
+     * A draft's due date and notes can still change; amounts always follow what was delivered.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function update(SalesInvoice $invoice, array $data): void
+    {
+        if ($invoice->status !== SalesInvoice::DRAFT) {
+            throw new SalesException('Only a draft invoice can be changed.');
+        }
+        $invoice->update(['due_date' => $data['due_date'], 'notes' => $data['notes'] ?? null]);
+    }
+
     public function post(Company $company, User $user, SalesInvoice $invoice): void
     {
         if ($invoice->status !== SalesInvoice::DRAFT) {

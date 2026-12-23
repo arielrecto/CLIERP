@@ -62,6 +62,30 @@ class AgreementController extends Controller
         $a = $this->guard(fn () => $this->service->create($this->company(), $this->user($request), $data), 'type');
         Toast::success("Created {$a->number}.");
 
+        return to_route('purchasing.agreements.show', $a);
+    }
+
+    public function show(Agreement $agreement): Response
+    {
+        $agreement->load(['vendor:id,name', 'product:id,sku,name']);
+
+        return Inertia::render('purchasing/Agreement', [
+            'agreement' => [
+                'id' => $agreement->id, 'number' => $agreement->number, 'vendor' => $agreement->vendor?->name, 'vendor_id' => $agreement->vendor_id,
+                'item' => $agreement->product ? "{$agreement->product->sku} · {$agreement->product->name}" : 'All items', 'type' => $agreement->type, 'base_price' => $agreement->base_price,
+                'valid_from' => $agreement->valid_from->toDateString(), 'valid_to' => $agreement->valid_to->toDateString(), 'state' => $this->service->state($agreement),
+                'notes' => $agreement->notes, 'summary' => $this->summary($agreement),
+            ],
+            'types' => AgreementService::TYPES,
+        ]);
+    }
+
+    public function update(Request $request, Agreement $agreement): RedirectResponse
+    {
+        $data = $request->validate(['valid_from' => ['required', 'date'], 'valid_to' => ['required', 'date'], 'notes' => ['nullable', 'string', 'max:255']]);
+        $this->guard(fn () => $this->service->update($agreement, $this->user($request), $data), 'valid_to');
+        Toast::success("{$agreement->number} saved.");
+
         return back();
     }
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
 import { ref } from 'vue';
 import FormField from '@/components/foundation/FormField.vue';
@@ -48,7 +48,7 @@ const left = (o: Order) => o.lines.some((l) => Number(l.delivered) < Number(l.qu
         <div class="grid gap-3">
             <article v-for="o in orders.data" :key="o.id" class="rounded-2xl border bg-card p-4" :data-testid="`order-${o.number}`">
                 <div class="flex flex-wrap items-start justify-between gap-3">
-                    <div><h3 class="font-heading text-base font-semibold">{{ o.number }} <span class="font-normal text-muted-foreground">· {{ o.customer }}</span></h3><p class="text-sm text-muted-foreground">{{ o.date }}{{ o.delivery_date ? `, deliver by ${o.delivery_date}` : '' }}{{ o.warehouse ? ` · from ${o.warehouse}` : '' }}{{ o.from_quote ? ' · from a quotation' : '' }}</p></div>
+                    <div><h3 class="font-heading text-base font-semibold"><Link :href="`/sales/orders/${o.id}`" class="hover:underline" data-testid="order-link">{{ o.number }}</Link> <span class="font-normal text-muted-foreground">· {{ o.customer }}</span></h3><p class="text-sm text-muted-foreground">{{ o.date }}{{ o.delivery_date ? `, deliver by ${o.delivery_date}` : '' }}{{ o.warehouse ? ` · from ${o.warehouse}` : '' }}{{ o.from_quote ? ' · from a quotation' : '' }}</p></div>
                     <div class="flex items-center gap-3"><b class="tabular-nums">{{ formatMoney(Number(o.total)) }}</b><StatusPill :status="o.status" /></div>
                 </div>
                 <ul class="mt-3 grid gap-1 text-sm">
@@ -72,7 +72,6 @@ const left = (o: Order) => o.lines.some((l) => Number(l.delivered) < Number(l.qu
                 <DialogHeader><DialogTitle>New sales order</DialogTitle><DialogDescription>Leave a price blank to use the price rules. Type one to override them.</DialogDescription></DialogHeader>
                 <form class="grid gap-4" @submit.prevent="save">
                     <FormField label="Customer" for="o-cust" :error="form.errors.contact_id"><NativeSelect id="o-cust" v-model="form.contact_id" :options="[{ value: '', label: 'Choose a customer…' }, ...customers.map((c) => ({ value: String(c.id), label: c.name }))]" /></FormField>
-                    <FormField v-if="salespeople.length" label="Salesperson" for="o-sp" :error="form.errors.salesperson_id"><NativeSelect id="o-sp" v-model="form.salesperson_id" :options="[{ value: '', label: 'None' }, ...salespeople.map((s) => ({ value: String(s.id), label: s.name }))]" /></FormField>
                     <FormField v-if="salespeople.length" label="Salesperson" for="o-sp" :error="form.errors.salesperson_id"><NativeSelect id="o-sp" v-model="form.salesperson_id" :options="[{ value: '', label: 'None' }, ...salespeople.map((s) => ({ value: String(s.id), label: s.name }))]" /></FormField>
                     <div class="grid gap-4 sm:grid-cols-3">
                         <FormField label="Order date" for="o-date"><Input id="o-date" v-model="form.order_date" type="date" required /></FormField>

@@ -7,7 +7,7 @@ import { computed } from 'vue';
  */
 const props = withDefaults(defineProps<{
     label: string;
-    type?: 'text' | 'email' | 'tel' | 'number' | 'date' | 'select' | 'textarea' | 'checkbox';
+    type?: 'text' | 'email' | 'tel' | 'number' | 'date' | 'time' | 'select' | 'textarea' | 'checkbox';
     options?: { value: string | number; label: string }[];
     readonly?: boolean;
     error?: string;

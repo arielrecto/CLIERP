@@ -76,7 +76,28 @@ class DeliveryController extends Controller
         ], $lines));
         Toast::success("Created {$delivery->number}.");
 
-        return back();
+        return to_route('logistics.deliveries.show', $delivery);
+    }
+
+    public function show(Delivery $delivery, WarehouseDirectory $directory): Response
+    {
+        $company = $this->company();
+        $delivery->load(['vehicle:id,plate', 'lines.product:id,sku,name,base_unit_id', 'lines.product.baseUnit:id,abbreviation']);
+        $lines = [];
+        foreach ($delivery->lines as $l) {
+            $lines[] = ['sku' => $l->product?->sku, 'name' => $l->product?->name, 'unit' => $l->product?->baseUnit?->abbreviation, 'quantity' => (string) $l->quantity];
+        }
+        $names = collect($directory->active($company))->pluck('name', 'id');
+
+        return Inertia::render('logistics/Delivery', [
+            'delivery' => [
+                'id' => $delivery->id, 'number' => $delivery->number, 'status' => $delivery->status, 'customer' => $delivery->customer_name, 'address' => $delivery->address, 'phone' => $delivery->phone,
+                'reference' => $delivery->reference, 'warehouse' => $names[$delivery->warehouse_id] ?? null, 'vehicle_id' => $delivery->vehicle_id, 'vehicle' => $delivery->vehicle?->plate, 'driver' => $delivery->driver,
+                'date' => $delivery->scheduled_for->toDateString(), 'time' => $delivery->scheduled_time, 'weight' => $delivery->weight_kg === null ? null : (string) $delivery->weight_kg,
+                'notes' => $delivery->notes, 'failure_reason' => $delivery->failure_reason, 'lines' => $lines,
+            ],
+            'vehicles' => Vehicle::where('is_active', true)->orderBy('plate')->get(['id', 'plate', 'description', 'driver', 'status']),
+        ]);
     }
 
     public function ready(Delivery $delivery): RedirectResponse

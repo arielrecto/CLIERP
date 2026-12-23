@@ -66,10 +66,29 @@ class PurchasingPagesTest extends TestCase
 
         $this->assertSame('received', $po->fresh()->status);
         $this->assertSame('posted', PurchaseInvoice::firstOrFail()->status);
+        $bill = PurchaseInvoice::firstOrFail();
+        $this->get("/purchasing/invoices/{$bill->id}")->assertOk()->assertInertia(fn (Assert $p) => $p->component('purchasing/PurchaseInvoice')->where('invoice.invoice_no', 'INV-9')->where('invoice.order.id', $po->id)->has('invoice.lines', 1)->has('invoice.payments', 0));
         $this->actingAs($admin)->get('/purchasing/orders')->assertInertia(fn (Assert $p) => $p
             ->component('purchasing/Orders')->has('orders.data', 1)->where('orders.data.0.lines.0.accepted', '10.0000')->where('orders.data.0.lines.0.invoiced', '10.0000'));
         $this->actingAs($admin)->get('/purchasing/receipts')->assertInertia(fn (Assert $p) => $p->component('purchasing/Receipts')->has('receipts.data', 1)->has('receivable', 0));
         $this->actingAs($admin)->get('/purchasing/invoices')->assertInertia(fn (Assert $p) => $p->component('purchasing/Invoices')->has('invoices.data', 1));
+    }
+
+    public function test_an_order_opens_as_a_page_and_only_a_draft_saves_in_place(): void
+    {
+        [, $admin, $product, $vendor] = $this->setUpCompany();
+        $this->actingAs($admin)->post('/purchasing/orders', $this->orderBody($product, $vendor))->assertSessionHasNoErrors();
+        $po = PurchaseOrder::firstOrFail();
+
+        $this->get("/purchasing/orders/{$po->id}")->assertOk()->assertInertia(fn (Assert $p) => $p
+            ->component('purchasing/PurchaseOrder')->where('order.number', $po->number)->has('order.lines', 1)->has('order.receipts', 0)->has('order.invoices', 0));
+        $this->put("/purchasing/orders/{$po->id}", ['expected_date' => '2030-01-15', 'notes' => 'Deliver to the bodega'])->assertSessionHasNoErrors();
+        $this->assertSame('Deliver to the bodega', $po->fresh()->notes);
+        $this->put("/purchasing/orders/{$po->id}", ['expected_date' => '2000-01-01'])->assertSessionHasErrors('expected_date');
+
+        $this->post("/purchasing/orders/{$po->id}/submit");
+        $this->put("/purchasing/orders/{$po->id}", ['notes' => 'Too late'])->assertSessionHasErrors('status');
+        $this->assertSame('Deliver to the bodega', $po->fresh()->notes);
     }
 
     public function test_the_approval_ladder_decides_who_may_approve_by_amount(): void
@@ -125,7 +144,11 @@ class PurchasingPagesTest extends TestCase
         $this->assertSame(['draft', '18000.00'], [$pr->status, (string) $pr->total]);
 
         $this->actingAs($admin)->post("/purchasing/requisitions/{$pr->id}/convert", ['vendor_id' => $vendor->id])->assertSessionHasErrors('vendor_id'); // not approved
+        $this->get("/purchasing/requisitions/{$pr->id}")->assertOk()->assertInertia(fn (Assert $p) => $p->component('purchasing/Requisition')->where('requisition.number', $pr->number)->where('requisition.order', null));
+        $this->put("/purchasing/requisitions/{$pr->id}", ['department' => 'Farm', 'notes' => 'Urgent'])->assertSessionHasNoErrors();
+        $this->assertSame('Farm', $pr->fresh()->department);
         $this->actingAs($admin)->post("/purchasing/requisitions/{$pr->id}/submit")->assertSessionHasNoErrors();
+        $this->put("/purchasing/requisitions/{$pr->id}", ['department' => 'Late'])->assertSessionHasErrors('status');
         $this->actingAs($admin)->post("/purchasing/requisitions/{$pr->id}/approve")->assertSessionHasNoErrors();
         $this->actingAs($admin)->post("/purchasing/requisitions/{$pr->id}/convert", ['vendor_id' => $vendor->id])->assertSessionHasNoErrors();
 

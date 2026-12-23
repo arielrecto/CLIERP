@@ -10,6 +10,7 @@ use App\Modules\Foundation\Models\PaymentTerm;
 use App\Modules\Foundation\Support\Toast;
 use App\Modules\Products\Models\Product;
 use App\Modules\Purchasing\Http\Concerns\ReportsRuleBreaks;
+use App\Modules\Purchasing\Models\PurchaseOrder;
 use App\Modules\Purchasing\Models\Requisition;
 use App\Modules\Purchasing\Models\Rfq;
 use App\Modules\Purchasing\Models\VendorQuotation;
@@ -56,6 +57,48 @@ class RfqController extends Controller
         ]);
     }
 
+    public function show(Rfq $rfq): Response
+    {
+        $rfq->load(['lines.product:id,sku,name', 'quotations.vendor:id,name', 'quotations.lines']);
+        $lowest = $this->service->lowestId($rfq);
+        $lines = [];
+        foreach ($rfq->lines as $l) {
+            $lines[] = ['id' => $l->id, 'sku' => $l->product?->sku, 'name' => $l->product?->name, 'quantity' => (string) $l->quantity];
+        }
+        $quotes = [];
+        foreach ($rfq->quotations as $q) {
+            $prices = [];
+            foreach ($q->lines as $ql) {
+                $prices[$ql->rfq_line_id] = (string) $ql->unit_price;
+            }
+            $quotes[] = [
+                'id' => $q->id, 'vendor' => $q->vendor?->name, 'vendor_id' => $q->vendor_id, 'status' => $q->status, 'lead_time_days' => $q->lead_time_days, 'tax_rate' => (string) $q->tax_rate,
+                'payment_term_id' => $q->payment_term_id, 'notes' => $q->notes, 'total' => $q->status === VendorQuotation::INVITED ? null : $this->service->total($rfq, $q),
+                'lowest' => $lowest === $q->id, 'prices' => $prices,
+            ];
+        }
+        $requisition = $rfq->requisition_id ? Requisition::find($rfq->requisition_id) : null;
+        $order = $rfq->purchase_order_id ? PurchaseOrder::find($rfq->purchase_order_id) : null;
+
+        return Inertia::render('purchasing/Rfq', [
+            'rfq' => [
+                'id' => $rfq->id, 'number' => $rfq->number, 'status' => $rfq->status, 'reply_by' => $rfq->reply_by->toDateString(), 'notes' => $rfq->notes,
+                'requisition' => $requisition ? ['id' => $requisition->id, 'number' => $requisition->number] : null,
+                'order' => $order ? ['id' => $order->id, 'number' => $order->number] : null, 'lines' => $lines, 'quotations' => $quotes,
+            ],
+            'terms' => PaymentTerm::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+        ]);
+    }
+
+    public function update(Request $request, Rfq $rfq): RedirectResponse
+    {
+        $data = $request->validate(['reply_by' => ['required', 'date'], 'notes' => ['nullable', 'string', 'max:255']]);
+        $this->guard(fn () => $this->service->update($rfq, $this->user($request), $data), 'status');
+        Toast::success("{$rfq->number} saved.");
+
+        return back();
+    }
+
     /**
      * A shopping list handed over by link, e.g. from Inventory's replenishment: "productId:quantity,...".
      *
@@ -85,7 +128,7 @@ class RfqController extends Controller
         $rfq = $this->guard(fn () => $this->service->create($this->company(), $this->user($request), $data), 'vendor_ids');
         Toast::success("Created {$rfq->number}.");
 
-        return back();
+        return to_route('purchasing.rfqs.show', $rfq);
     }
 
     public function quote(Request $request, Rfq $rfq, VendorQuotation $quotation): RedirectResponse
@@ -105,7 +148,7 @@ class RfqController extends Controller
         $po = $this->guard(fn () => $this->service->award($rfq, $quotation, $this->company(), $this->user($request)), 'award');
         Toast::success("Awarded; created {$po->number} as a draft purchase order.");
 
-        return back();
+        return to_route('purchasing.orders.show', $po);
     }
 
     public function close(Request $request, Rfq $rfq): RedirectResponse

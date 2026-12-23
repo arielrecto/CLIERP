@@ -27,4 +27,10 @@ class ReceiptAllocation extends Model
     {
         return $this->belongsTo(SalesInvoice::class, 'sales_invoice_id');
     }
+
+    /** @return BelongsTo<Receipt, $this> */
+    public function receipt(): BelongsTo
+    {
+        return $this->belongsTo(Receipt::class);
+    }
 }

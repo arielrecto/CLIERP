@@ -10,6 +10,7 @@ use App\Modules\Foundation\Support\Toast;
 use App\Modules\Purchasing\Http\Concerns\ReportsRuleBreaks;
 use App\Modules\Purchasing\Models\PurchaseInvoice;
 use App\Modules\Purchasing\Models\PurchaseOrder;
+use App\Modules\Purchasing\Models\VendorPaymentAllocation;
 use App\Modules\Purchasing\Services\InvoiceService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -52,6 +53,29 @@ class InvoiceController extends Controller
         ]);
     }
 
+    public function show(PurchaseInvoice $invoice): Response
+    {
+        $invoice->load(['vendor:id,name', 'order:id,number', 'lines.orderLine.product:id,sku,name']);
+        $lines = [];
+        foreach ($invoice->lines as $l) {
+            $lines[] = ['sku' => $l->orderLine->product?->sku, 'name' => $l->orderLine->product?->name, 'quantity' => (string) $l->quantity, 'unit_price' => (string) $l->unit_price, 'amount' => (string) $l->amount];
+        }
+        $payments = [];
+        foreach (VendorPaymentAllocation::with('payment:id,number,payment_date')->where('purchase_invoice_id', $invoice->id)->orderBy('id')->get() as $a) {
+            $payments[] = ['number' => $a->payment->number ?? '', 'date' => $a->payment?->payment_date->toDateString(), 'amount' => (string) $a->amount];
+        }
+
+        return Inertia::render('purchasing/PurchaseInvoice', [
+            'invoice' => [
+                'id' => $invoice->id, 'invoice_no' => $invoice->vendor_invoice_no, 'vendor' => $invoice->vendor?->name, 'vendor_id' => $invoice->vendor_id,
+                'order' => $invoice->order ? ['id' => $invoice->order->id, 'number' => $invoice->order->number] : null, 'date' => $invoice->invoice_date->toDateString(),
+                'due' => $invoice->due_date?->toDateString(), 'status' => $invoice->status, 'subtotal' => (string) $invoice->subtotal, 'vat' => (string) $invoice->vat, 'total' => (string) $invoice->total,
+                'ewt_rate' => (string) $invoice->ewt_rate, 'ewt' => (string) $invoice->ewt_amount, 'net' => (string) $invoice->net_payable, 'paid' => (string) $invoice->paid_amount,
+                'balance' => $invoice->balance(), 'issues' => $invoice->match_issues ?? [], 'journal' => $invoice->journal_number, 'lines' => $lines, 'payments' => $payments,
+            ],
+        ]);
+    }
+
     public function store(Request $request, PurchaseOrder $order): RedirectResponse
     {
         $data = $request->validate([
@@ -69,7 +93,7 @@ class InvoiceController extends Controller
         ), 'invoice_no');
         Toast::success($invoice->status === PurchaseInvoice::POSTED ? "Invoice {$invoice->vendor_invoice_no} matched and posted." : "Invoice {$invoice->vendor_invoice_no} is on hold: it does not match the order and receipts.");
 
-        return back();
+        return to_route('purchasing.invoices.show', $invoice);
     }
 
     public function release(Request $request, PurchaseInvoice $invoice): RedirectResponse

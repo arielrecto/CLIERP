@@ -94,6 +94,11 @@ class SourcingTest extends TestCase
         $soon = $this->agreement($admin, $vendor, $product, 'fixed', ['price' => 90], '100', ['valid_to' => now()->addDays(10)->toDateString()]);
         $this->assertSame('expiring', app(AgreementService::class)->state($soon));
 
+        $this->actingAs($admin)->get("/purchasing/agreements/{$soon->id}")->assertOk()->assertInertia(fn (Assert $p) => $p->component('purchasing/Agreement')->where('agreement.number', $soon->number)->where('agreement.state', 'expiring'));
+        $this->put("/purchasing/agreements/{$soon->id}", ['valid_from' => now()->subDay()->toDateString(), 'valid_to' => now()->addMonths(3)->toDateString(), 'notes' => 'Renewed'])->assertSessionHasNoErrors();
+        $this->assertSame('active', app(AgreementService::class)->state($soon->fresh()));
+        $this->put("/purchasing/agreements/{$soon->id}", ['valid_from' => '2026-06-01', 'valid_to' => '2026-01-01'])->assertSessionHasErrors('valid_to');
+        $this->put("/purchasing/agreements/{$soon->id}", ['valid_from' => now()->subDay()->toDateString(), 'valid_to' => now()->addDays(10)->toDateString()])->assertSessionHasNoErrors();
         $this->actingAs($admin)->getJson("/purchasing/agreements/{$soon->id}/check?quantity=5")->assertOk()->assertJsonPath('unit_price', '90.0000')->assertJsonPath('total', '450.00');
         $this->actingAs($admin)->get('/purchasing/agreements')->assertInertia(fn (Assert $p) => $p->component('purchasing/Agreements')->where('kpis.in_force', 1)->where('kpis.expiring', 1));
     }
@@ -126,11 +131,16 @@ class SourcingTest extends TestCase
         $this->actingAs($admin)->get('/purchasing/rfqs')->assertInertia(fn (Assert $p) => $p->component('purchasing/Rfqs')
             ->where('rfqs.data.0.quotations.1.total', '276000.00')->where('rfqs.data.0.quotations.1.lowest', true)->where('rfqs.data.0.quotations.0.lowest', false));
 
+        $this->get("/purchasing/rfqs/{$rfq->id}")->assertOk()->assertInertia(fn (Assert $p) => $p->component('purchasing/Rfq')->where('rfq.number', $rfq->number)->has('rfq.quotations', 3)->where('rfq.quotations.1.lowest', true)->where('rfq.order', null));
+        $this->put("/purchasing/rfqs/{$rfq->id}", ['reply_by' => now()->addWeeks(2)->toDateString(), 'notes' => 'Extended'])->assertSessionHasNoErrors();
+        $this->assertSame('Extended', $rfq->fresh()->notes);
+
         // The lowest price is not forced: award the first (faster, VAT-registered) vendor.
         $this->actingAs($admin)->post("/purchasing/rfqs/{$rfq->id}/quotations/{$q($vendor)->id}/award")->assertSessionHasNoErrors();
         $po = PurchaseOrder::firstOrFail();
         $this->assertSame(['draft', $vendor->id, '1395.0000', $pr->id], [$po->status, $po->vendor_id, (string) $po->lines->first()->unit_price, $po->requisition_id]);
         $this->assertSame('awarded', $rfq->fresh()->status);
+        $this->put("/purchasing/rfqs/{$rfq->id}", ['reply_by' => now()->addWeeks(3)->toDateString()])->assertSessionHasErrors('status'); // no longer open
         $this->assertSame(['awarded', 'received', 'declined'], [$q($vendor)->fresh()->status, VendorQuotation::find($q($second)->id)->status === 'declined' ? 'received' : 'x', $q($third)->fresh()->status]);
         $this->assertSame('converted', $pr->fresh()->status);
 

@@ -48,6 +48,7 @@ class DeliveryTest extends TestCase
     {
         [$company, $admin, $product, $main, $truck] = $this->world();
         $d = $this->newDelivery($admin, $product, $main);
+        $this->get("/logistics/deliveries/{$d->id}")->assertOk()->assertInertia(fn (Assert $p) => $p->component('logistics/Delivery')->where('delivery.number', $d->number)->has('delivery.lines', 1)->has('vehicles'));
         $this->assertSame('DR-2026-0001', $d->number);
 
         $this->actingAs($admin)->post("/logistics/deliveries/{$d->id}/ready")->assertSessionHasNoErrors();

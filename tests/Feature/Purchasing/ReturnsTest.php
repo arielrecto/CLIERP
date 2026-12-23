@@ -53,6 +53,7 @@ class ReturnsTest extends TestCase
         $this->assertSame(['RTV-2026-0001', 'pending', '4000.00', '480.00'], [$ret->number, $ret->status, (string) $ret->amount, (string) $ret->vat]);
         $this->assertSame('10000.00', $this->bal($company, '11510'), 'nothing moves until it is approved');
 
+        $this->actingAs($admin)->get("/purchasing/returns/{$ret->id}")->assertOk()->assertInertia(fn (Assert $p) => $p->component('purchasing/VendorReturn')->where('vendorReturn.number', $ret->number)->where('vendorReturn.status', 'pending')->has('vendorReturn.lines', 1));
         $this->actingAs($admin)->post("/purchasing/returns/{$ret->id}/approve")->assertRedirect()->assertSessionHasNoErrors();
         $ret->refresh();
         $line = $po->lines()->first();

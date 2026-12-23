@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { Plus, Trash2 } from '@lucide/vue';
 import { computed, reactive, ref } from 'vue';
 import FormField from '@/components/foundation/FormField.vue';
@@ -63,7 +63,7 @@ const tone = (s: string) => ({ pending: 'closed', draft: 'inactive', approved: '
                 <tbody>
                     <template v-for="r in requisitions.data" :key="r.id">
                         <tr class="border-b" :data-testid="`pr-${r.number}`">
-                            <td class="p-3 font-mono"><button type="button" class="hover:underline" :aria-expanded="expanded.has(r.id)" @click="toggle(r.id)">{{ r.number }}</button></td>
+                            <td class="p-3 font-mono"><Link :href="`/purchasing/requisitions/${r.id}`" class="hover:underline" data-testid="pr-link">{{ r.number }}</Link> <button type="button" class="text-xs text-muted-foreground hover:underline" :aria-expanded="expanded.has(r.id)" @click="toggle(r.id)">items</button></td>
                             <td class="p-3">{{ r.department }}</td><td class="p-3">{{ r.need_by ?? '—' }}</td><td class="p-3 text-right tabular-nums">{{ money(r.total) }}</td><td class="p-3">{{ r.approver }}</td>
                             <td class="p-3"><StatusPill :status="tone(r.status)" /><span class="ml-1 text-xs text-muted-foreground" :data-testid="`pr-status-${r.number}`">{{ label(r.status) }}</span></td>
                             <td class="p-3"><div class="flex flex-wrap justify-end gap-2">

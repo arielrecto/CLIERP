@@ -8,6 +8,7 @@ use App\Modules\Foundation\Contracts\DeliveryRequests;
 use App\Modules\Foundation\Http\Concerns\ResolvesCompany;
 use App\Modules\Foundation\Support\Toast;
 use App\Modules\Sales\Http\Concerns\ReportsSalesRuleBreaks;
+use App\Modules\Sales\Models\SalesInvoice;
 use App\Modules\Sales\Models\SalesOrder;
 use App\Modules\Sales\Models\Salesperson;
 use App\Modules\Sales\Services\OrderService;
@@ -54,6 +55,44 @@ class OrderController extends Controller
         ]);
         $order = $this->guard(fn () => $this->service->create($this->company(), $this->user($request), $data), 'lines');
         Toast::success("Created {$order->number}.");
+
+        return to_route('sales.orders.show', $order);
+    }
+
+    public function show(Request $request, SalesOrder $order): Response
+    {
+        $company = $this->company();
+        $order->load(['customer:id,name', 'lines.product.salesUnit:id,abbreviation', 'lines.product.baseUnit:id,abbreviation']);
+        $form = $this->form->for($company);
+        $names = collect($form['warehouses'])->pluck('name', 'id');
+        $invoices = [];
+        foreach (SalesInvoice::where('sales_order_id', $order->id)->orderBy('id')->get() as $i) {
+            $invoices[] = ['id' => $i->id, 'number' => $i->number, 'date' => $i->invoice_date->toDateString(), 'status' => $i->status, 'total' => (string) $i->total];
+        }
+
+        return Inertia::render('sales/SalesOrder', [
+            'order' => [
+                'id' => $order->id, 'number' => $order->number, 'customer' => $order->customer?->name, 'customer_id' => $order->contact_id, 'date' => $order->order_date->toDateString(),
+                'delivery_date' => $order->delivery_date?->toDateString(), 'status' => $order->status, 'warehouse_id' => $order->warehouse_id,
+                'warehouse' => $order->warehouse_id ? ($names[$order->warehouse_id] ?? null) : null, 'address' => $order->delivery_address, 'notes' => $order->notes,
+                'from_quote' => $order->quotation_id !== null, 'salesperson_id' => $order->salesperson_id,
+                'subtotal' => (string) $order->subtotal, 'tax' => (string) $order->tax_total, 'total' => (string) $order->total,
+                'lines' => SalesFormData::lines($order), 'invoices' => $invoices,
+            ],
+            'warehouses' => $form['warehouses'], 'salespeople' => Salesperson::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'viaLogistics' => $this->deliveries->enabledFor($company),
+        ]);
+    }
+
+    public function update(Request $request, SalesOrder $order): RedirectResponse
+    {
+        $data = $request->validate([
+            'salesperson_id' => ['nullable', 'integer', Rule::exists('salespeople', 'id')->where('company_id', $this->company()->id)->where('is_active', true)],
+            'delivery_date' => ['nullable', 'date', 'after_or_equal:'.$order->order_date->toDateString()],
+            'warehouse_id' => ['nullable', 'integer'], 'delivery_address' => ['nullable', 'string', 'max:255'], 'notes' => ['nullable', 'string', 'max:255'],
+        ]);
+        $this->guard(fn () => $this->service->update($order, $data), 'status');
+        Toast::success("{$order->number} saved.");
 
         return back();
     }

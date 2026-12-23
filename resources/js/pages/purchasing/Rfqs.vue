@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { Plus, Trash2 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import FormField from '@/components/foundation/FormField.vue';
@@ -64,7 +64,7 @@ const closeRfq = (r: Rfq) => router.post(`/purchasing/rfqs/${r.id}/close`, {}, {
 
         <SectionCard v-for="r in rfqs.data" :key="r.id" :title="r.number" :subtitle="`Reply by ${r.reply_by}`">
             <div class="mb-3 flex flex-wrap items-center gap-2" :data-testid="`rfq-${r.number}`">
-                <StatusPill :status="r.status" />
+                <Link :href="`/purchasing/rfqs/${r.id}`" class="font-mono text-sm hover:underline" data-testid="rfq-link">{{ r.number }}</Link><StatusPill :status="r.status" />
                 <span class="text-sm text-muted-foreground">{{ r.lines.map((l) => `${l.name} × ${Number(l.quantity)}`).join(', ') }}</span>
                 <Button v-if="manage && r.status === 'open'" size="sm" variant="ghost" class="ml-auto" @click="closeRfq(r)">Close without award</Button>
             </div>

@@ -51,6 +51,20 @@ class AgreementService
         return $agreement;
     }
 
+    /**
+     * The term and notes of an agreement can be extended or corrected; the price rule itself is fixed once signed.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function update(Agreement $agreement, User $user, array $data): void
+    {
+        if (strcmp((string) $data['valid_to'], (string) $data['valid_from']) < 0) {
+            throw new PurchasingException('The agreement cannot end before it starts.');
+        }
+        $agreement->update(['valid_from' => $data['valid_from'], 'valid_to' => $data['valid_to'], 'notes' => $data['notes'] ?? null]);
+        $this->log->log('agreement.updated', "Updated {$agreement->number}", $agreement, userId: $user->id);
+    }
+
     public function setActive(Agreement $agreement, bool $active, User $user): void
     {
         $agreement->update(['is_active' => $active]);
@@ -71,7 +85,7 @@ class AgreementService
             return 'expired';
         }
 
-        return $a->valid_to->diffInDays(now()->parse($today)->startOfDay()) <= 30 ? 'expiring' : 'active';
+        return now()->parse($today)->startOfDay()->diffInDays($a->valid_to) <= 30 ? 'expiring' : 'active';
     }
 
     /**

@@ -96,9 +96,14 @@ class SalesTest extends TestCase
         $this->actingAs($admin)->post("/sales/quotations/{$q->id}/accept")->assertSessionHasErrors('document'); // still a draft
         $this->actingAs($admin)->post("/sales/quotations/{$q->id}/send")->assertSessionHasNoErrors();
         $this->actingAs($admin)->post("/sales/quotations/{$q->id}/accept")->assertSessionHasNoErrors();
-        $this->actingAs($admin)->post("/sales/quotations/{$q->id}/convert")->assertRedirect('/sales/orders');
+        $this->actingAs($admin)->post("/sales/quotations/{$q->id}/convert")->assertRedirect('/sales/orders/1');
 
         $order = SalesOrder::withoutGlobalScopes()->firstOrFail();
+        $this->get("/sales/orders/{$order->id}")->assertOk()->assertInertia(fn (Assert $p) => $p->component('sales/SalesOrder')->where('order.number', $order->number)->where('order.from_quote', true)->has('order.lines', 1));
+        $this->put("/sales/orders/{$order->id}", ['delivery_address' => 'Bodega 2', 'notes' => 'Call first'])->assertSessionHasNoErrors();
+        $this->assertSame('Bodega 2', $order->fresh()->delivery_address);
+        $this->get("/sales/quotations/{$q->id}")->assertOk()->assertInertia(fn (Assert $p) => $p->component('sales/Quotation')->where('quotation.status', 'converted')->where('quotation.order.id', $order->id));
+        $this->put("/sales/quotations/{$q->id}", ['valid_until' => now()->addDays(60)->toDateString()])->assertSessionHasErrors('status'); // no longer a draft
         $this->assertSame(['SO-2026-0001', 'draft', '10080.00', $q->id], [$order->number, $order->status, (string) $order->total, $order->quotation_id]);
         $this->assertSame('converted', $q->fresh()->status);
     }
@@ -110,6 +115,7 @@ class SalesTest extends TestCase
         $b = $this->order($admin, $customer, $product, $main, '50');
 
         $this->actingAs($admin)->post("/sales/orders/{$a->id}/approve")->assertSessionHasNoErrors();
+        $this->put("/sales/orders/{$a->id}", ['notes' => 'Too late'])->assertSessionHasErrors('status'); // approved orders are locked
         $this->actingAs($admin)->get('/inventory/stock')->assertInertia(fn (Assert $p) => $p->where('balances.data.0.quantity', '100.0000')->where('balances.data.0.reserved', '60.0000'));
         $this->actingAs($admin)->get('/inventory')->assertInertia(fn (Assert $p) => $p->where('outgoing.items.0.reference', $a->number));
 

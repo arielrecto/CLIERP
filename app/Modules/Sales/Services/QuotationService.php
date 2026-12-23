@@ -39,6 +39,17 @@ class QuotationService
         });
     }
 
+    /**
+     * A draft's validity and notes can still change; the lines and prices stay as quoted.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function update(Quotation $q, array $data): void
+    {
+        $this->expect($q, [Quotation::DRAFT], 'Only a draft quotation can be changed.');
+        $q->update(['valid_until' => $data['valid_until'], 'notes' => $data['notes'] ?? null]);
+    }
+
     public function send(Quotation $q): void
     {
         $this->expect($q, [Quotation::DRAFT], 'Only a draft can be sent.');

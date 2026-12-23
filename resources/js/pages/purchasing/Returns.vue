@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { Undo2 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import FormField from '@/components/foundation/FormField.vue';
@@ -58,7 +58,7 @@ function reject() { if (rejecting.value && note.value) { router.post(`/purchasin
                     <thead class="border-b text-left text-muted-foreground"><tr><th class="p-2 font-medium">Return</th><th class="p-2 font-medium">Vendor</th><th class="p-2 font-medium">Items</th><th class="p-2 font-medium">Reason</th><th class="p-2 text-right font-medium">Value</th><th class="p-2 font-medium">Debit memo</th><th class="p-2 font-medium">Status</th><th class="p-2" /></tr></thead>
                     <tbody>
                         <tr v-for="r in returns.data" :key="r.id" class="border-b last:border-0" :data-testid="`ret-${r.number}`">
-                            <td class="p-2 font-mono">{{ r.number }}<span class="block text-xs text-muted-foreground">{{ r.order }} · {{ r.date }}</span></td>
+                            <td class="p-2 font-mono"><Link :href="`/purchasing/returns/${r.id}`" class="hover:underline" data-testid="return-link">{{ r.number }}</Link><span class="block text-xs text-muted-foreground">{{ r.order }} · {{ r.date }}</span></td>
                             <td class="p-2">{{ r.vendor }}</td><td class="p-2">{{ r.lines.map((l) => `${l.name} × ${num(l.quantity)}`).join(', ') }}</td>
                             <td class="p-2">{{ r.reason }}<span v-if="r.decision_note" class="block text-xs text-muted-foreground">{{ r.decision_note }}</span></td>
                             <td class="p-2 text-right tabular-nums">{{ formatMoney(Number(r.amount)) }}</td><td class="p-2 font-mono" :data-testid="`dm-${r.number}`">{{ r.debit_memo ?? '—' }}</td>

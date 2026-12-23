@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { CalendarClock, FileSignature, Plus, Users } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import FormField from '@/components/foundation/FormField.vue';
@@ -64,7 +64,7 @@ const ruleError = computed(() => form.errors.type ?? form.errors.rule);
                     <thead class="border-b text-left text-muted-foreground"><tr><th class="p-2 font-medium">Agreement</th><th class="p-2 font-medium">Vendor</th><th class="p-2 font-medium">Item</th><th class="p-2 font-medium">Type and rule</th><th class="p-2 font-medium">Term</th><th class="p-2 font-medium">Status</th><th class="p-2" /></tr></thead>
                     <tbody>
                         <tr v-for="a in agreements" :key="a.id" class="border-b last:border-0" :data-testid="`ag-${a.number}`">
-                            <td class="p-2 font-mono">{{ a.number }}</td><td class="p-2">{{ a.vendor }}</td>
+                            <td class="p-2 font-mono"><Link :href="`/purchasing/agreements/${a.id}`" class="hover:underline" data-testid="agreement-link">{{ a.number }}</Link></td><td class="p-2">{{ a.vendor }}</td>
                             <td class="p-2">{{ a.item }}<span v-if="a.base_price" class="block text-xs text-muted-foreground">Normal {{ formatMoney(Number(a.base_price)) }}</span></td>
                             <td class="p-2"><b>{{ types[a.type] }}</b><span class="block text-xs text-muted-foreground">{{ a.summary }}</span></td>
                             <td class="p-2 whitespace-nowrap">{{ a.valid_from }} → {{ a.valid_to }}</td><td class="p-2"><StatusPill :status="a.state" /></td>

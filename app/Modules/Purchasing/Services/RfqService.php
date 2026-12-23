@@ -128,6 +128,20 @@ class RfqService
         });
     }
 
+    /**
+     * While an RFQ is open, its reply-by date and notes can change; the items and invited vendors stay as sent.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function update(Rfq $rfq, User $user, array $data): void
+    {
+        if ($rfq->status !== Rfq::OPEN) {
+            throw new PurchasingException('This RFQ is no longer open.');
+        }
+        $rfq->update(['reply_by' => $data['reply_by'], 'notes' => $data['notes'] ?? null]);
+        $this->log->log('rfq.updated', "Updated {$rfq->number}", $rfq, userId: $user->id);
+    }
+
     public function close(Rfq $rfq, User $user): void
     {
         if ($rfq->status !== Rfq::OPEN) {

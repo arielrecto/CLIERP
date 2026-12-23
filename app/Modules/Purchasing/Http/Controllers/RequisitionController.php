@@ -9,6 +9,7 @@ use App\Modules\Foundation\Http\Concerns\ResolvesCompany;
 use App\Modules\Foundation\Support\Toast;
 use App\Modules\Products\Models\Product;
 use App\Modules\Purchasing\Http\Concerns\ReportsRuleBreaks;
+use App\Modules\Purchasing\Models\PurchaseOrder;
 use App\Modules\Purchasing\Models\Requisition;
 use App\Modules\Purchasing\Services\ApprovalPolicy;
 use App\Modules\Purchasing\Services\RequisitionService;
@@ -60,6 +61,39 @@ class RequisitionController extends Controller
         $pr = $this->guard(fn () => $this->service->create($this->company(), $this->user($request), $data));
         Toast::success("Created {$pr->number}.");
 
+        return to_route('purchasing.requisitions.show', $pr);
+    }
+
+    public function show(Request $request, Requisition $requisition): Response
+    {
+        $company = $this->company();
+        $user = $request->user() ?? abort(401);
+        $requisition->load('lines.product:id,sku,name');
+        $total = (string) $requisition->total;
+        $lines = [];
+        foreach ($requisition->lines as $l) {
+            $lines[] = ['sku' => $l->product?->sku, 'name' => $l->product?->name, 'quantity' => (string) $l->quantity, 'unit_price' => (string) $l->unit_price];
+        }
+        $order = PurchaseOrder::where('requisition_id', $requisition->id)->first();
+
+        return Inertia::render('purchasing/Requisition', [
+            'requisition' => [
+                'id' => $requisition->id, 'number' => $requisition->number, 'department' => $requisition->department, 'need_by' => $requisition->need_by?->toDateString(),
+                'status' => $requisition->status, 'total' => $total, 'notes' => $requisition->notes, 'decision_note' => $requisition->decision_note,
+                'approver' => $this->policy->requiredRule($company, $total)?->label,
+                'can_decide' => $requisition->status === Requisition::PENDING && $this->policy->canApprove($user, $company, $total),
+                'lines' => $lines, 'order' => $order ? ['id' => $order->id, 'number' => $order->number] : null,
+            ],
+            'vendors' => Contact::where(['is_vendor' => true, 'is_active' => true])->orderBy('name')->get(['id', 'name']),
+        ]);
+    }
+
+    public function update(Request $request, Requisition $requisition): RedirectResponse
+    {
+        $data = $request->validate(['department' => ['required', 'string', 'max:80'], 'need_by' => ['nullable', 'date'], 'notes' => ['nullable', 'string', 'max:255']]);
+        $this->guard(fn () => $this->service->update($requisition, $this->user($request), $data), 'status');
+        Toast::success("{$requisition->number} saved.");
+
         return back();
     }
 
@@ -94,7 +128,7 @@ class RequisitionController extends Controller
         $po = $this->guard(fn () => $this->service->convert($requisition, $this->company(), $this->user($request), (int) $data['vendor_id']), 'vendor_id');
         Toast::success("{$requisition->number} became {$po->number}.");
 
-        return back();
+        return to_route('purchasing.orders.show', $po);
     }
 
     private function user(Request $request): User

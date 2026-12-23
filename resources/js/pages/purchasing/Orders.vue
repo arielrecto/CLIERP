@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { Plus, Trash2 } from '@lucide/vue';
 import { computed, reactive, ref } from 'vue';
 import FormField from '@/components/foundation/FormField.vue';
@@ -66,7 +66,7 @@ function reject() { if (rejecting.value && note.value) { act(rejecting.value, 'r
                 <tbody>
                     <template v-for="o in orders.data" :key="o.id">
                         <tr class="border-b" :data-testid="`po-${o.number}`">
-                            <td class="p-3 font-mono"><button type="button" class="hover:underline" :aria-expanded="expanded.has(o.id)" @click="toggle(o.id)">{{ o.number }}</button></td>
+                            <td class="p-3 font-mono"><Link :href="`/purchasing/orders/${o.id}`" class="hover:underline" data-testid="po-link">{{ o.number }}</Link> <button type="button" class="text-xs text-muted-foreground hover:underline" :aria-expanded="expanded.has(o.id)" @click="toggle(o.id)">items</button></td>
                             <td class="p-3">{{ o.vendor }}</td><td class="p-3">{{ o.date }}</td><td class="p-3 text-right tabular-nums">{{ money(o.total) }}</td><td class="p-3">{{ o.approver }}</td>
                             <td class="p-3"><StatusPill :status="tone(o.status)" /><span class="ml-1 text-xs text-muted-foreground" :data-testid="`po-status-${o.number}`">{{ label(o.status) }}</span></td>
                             <td class="p-3"><div class="flex flex-wrap justify-end gap-2">

@@ -10,6 +10,8 @@ use App\Modules\Foundation\Models\PaymentTerm;
 use App\Modules\Foundation\Support\Toast;
 use App\Modules\Products\Models\Product;
 use App\Modules\Purchasing\Http\Concerns\ReportsRuleBreaks;
+use App\Modules\Purchasing\Models\GoodsReceipt;
+use App\Modules\Purchasing\Models\PurchaseInvoice;
 use App\Modules\Purchasing\Models\PurchaseOrder;
 use App\Modules\Purchasing\Services\ApprovalPolicy;
 use App\Modules\Purchasing\Services\OrderService;
@@ -75,6 +77,55 @@ class OrderController extends Controller
         ]);
         $po = $this->guard(fn () => $this->service->create($this->company(), $this->user($request), $data));
         Toast::success("Created {$po->number}.");
+
+        return to_route('purchasing.orders.show', $po);
+    }
+
+    public function show(Request $request, PurchaseOrder $order): Response
+    {
+        $company = $this->company();
+        $user = $this->user($request);
+        $order->load(['vendor:id,name', 'lines.product:id,sku,name', 'lines.unit:id,abbreviation']);
+        $total = (string) $order->total;
+        $receipts = [];
+        foreach (GoodsReceipt::where('purchase_order_id', $order->id)->orderBy('id')->get() as $r) {
+            $receipts[] = ['id' => $r->id, 'number' => $r->number, 'date' => $r->receipt_date->toDateString(), 'note' => $r->note];
+        }
+        $invoices = [];
+        foreach (PurchaseInvoice::where('purchase_order_id', $order->id)->orderBy('id')->get() as $i) {
+            $invoices[] = ['id' => $i->id, 'number' => $i->vendor_invoice_no, 'date' => $i->invoice_date->toDateString(), 'due' => $i->due_date?->toDateString(), 'status' => $i->status, 'total' => (string) $i->total, 'balance' => $i->balance()];
+        }
+        $lines = [];
+        foreach ($order->lines as $l) {
+            $lines[] = [
+                'sku' => $l->product?->sku, 'name' => $l->product?->name, 'unit' => $l->unit?->abbreviation, 'quantity' => (string) $l->quantity,
+                'unit_price' => (string) $l->unit_price, 'tax_rate' => (string) $l->tax_rate, 'amount' => (string) $l->amount,
+                'accepted' => (string) $l->accepted_quantity, 'invoiced' => (string) $l->invoiced_quantity,
+            ];
+        }
+
+        return Inertia::render('purchasing/PurchaseOrder', [
+            'order' => [
+                'id' => $order->id, 'number' => $order->number, 'vendor' => $order->vendor?->name, 'vendor_id' => $order->vendor_id, 'date' => $order->order_date->toDateString(),
+                'expected' => $order->expected_date?->toDateString(), 'status' => $order->status, 'subtotal' => (string) $order->subtotal, 'tax_total' => (string) $order->tax_total,
+                'total' => $total, 'notes' => $order->notes, 'decision_note' => $order->decision_note, 'payment_term_id' => $order->payment_term_id,
+                'approver' => $this->policy->requiredRule($company, $total)?->label,
+                'can_decide' => $order->status === PurchaseOrder::FOR_APPROVAL && $this->policy->canApprove($user, $company, $total),
+                'lines' => $lines, 'receipts' => $receipts, 'invoices' => $invoices,
+            ],
+            'terms' => PaymentTerm::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+        ]);
+    }
+
+    public function update(Request $request, PurchaseOrder $order): RedirectResponse
+    {
+        $data = $request->validate([
+            'expected_date' => ['nullable', 'date', 'after_or_equal:'.$order->order_date->toDateString()],
+            'payment_term_id' => ['nullable', 'integer'],
+            'notes' => ['nullable', 'string', 'max:255'],
+        ]);
+        $this->guard(fn () => $this->service->update($order, $this->user($request), $data), 'status');
+        Toast::success("{$order->number} saved.");
 
         return back();
     }

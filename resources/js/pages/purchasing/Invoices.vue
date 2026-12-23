@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
 import { computed, reactive, ref } from 'vue';
 import FormField from '@/components/foundation/FormField.vue';
@@ -51,7 +51,7 @@ const release = (i: Invoice) => router.post(`/purchasing/invoices/${i.id}/releas
                 <tbody>
                     <template v-for="i in invoices.data" :key="i.id">
                         <tr class="border-b" :data-testid="`inv-${i.invoice_no}`">
-                            <td class="p-3 font-mono"><button type="button" class="hover:underline" :aria-expanded="expanded.has(i.id)" @click="toggle(i.id)">{{ i.invoice_no }}</button></td>
+                            <td class="p-3 font-mono"><Link :href="`/purchasing/invoices/${i.id}`" class="hover:underline" data-testid="bill-link">{{ i.invoice_no }}</Link> <button type="button" class="text-xs text-muted-foreground hover:underline" :aria-expanded="expanded.has(i.id)" @click="toggle(i.id)">items</button></td>
                             <td class="p-3">{{ i.vendor }}</td><td class="p-3 font-mono">{{ i.po }}</td><td class="p-3">{{ i.due ?? '—' }}</td>
                             <td class="p-3 text-right tabular-nums">{{ money(i.total) }}</td><td class="p-3 text-right tabular-nums">{{ money(i.ewt) }}</td><td class="p-3 text-right tabular-nums">{{ money(i.net) }}</td>
                             <td class="p-3"><StatusPill :status="i.status === 'posted' ? 'active' : 'closed'" /><span class="ml-1 text-xs text-muted-foreground" :data-testid="`inv-status-${i.invoice_no}`">{{ i.status === 'posted' ? 'Matched' : 'On hold' }}</span></td>

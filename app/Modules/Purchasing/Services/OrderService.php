@@ -43,6 +43,22 @@ class OrderService
         });
     }
 
+    /**
+     * Only the header details a buyer may still change; lines and amounts are fixed once the order exists.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function update(PurchaseOrder $po, User $user, array $data): void
+    {
+        $this->expect($po, [PurchaseOrder::DRAFT], 'edited');
+        $po->update([
+            'expected_date' => $data['expected_date'] ?? null,
+            'payment_term_id' => (int) ($data['payment_term_id'] ?? 0) ?: null,
+            'notes' => $data['notes'] ?? null,
+        ]);
+        $this->log->log('purchase_order.updated', "Updated {$po->number}", $po, userId: $user->id);
+    }
+
     public function submit(PurchaseOrder $po, User $user): void
     {
         $this->expect($po, [PurchaseOrder::DRAFT], 'submitted');

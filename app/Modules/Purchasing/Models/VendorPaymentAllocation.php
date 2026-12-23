@@ -3,6 +3,7 @@
 namespace App\Modules\Purchasing\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * @property int $id
@@ -17,5 +18,11 @@ class VendorPaymentAllocation extends Model
     protected function casts(): array
     {
         return ['amount' => 'decimal:2'];
+    }
+
+    /** @return BelongsTo<VendorPayment, $this> */
+    public function payment(): BelongsTo
+    {
+        return $this->belongsTo(VendorPayment::class, 'vendor_payment_id');
     }
 }
