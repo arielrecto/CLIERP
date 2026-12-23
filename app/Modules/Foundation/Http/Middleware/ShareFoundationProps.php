@@ -2,6 +2,8 @@
 
 namespace App\Modules\Foundation\Http\Middleware;
 
+use App\Models\User;
+use App\Modules\Foundation\Services\AttentionFeed;
 use App\Modules\Foundation\Services\CompanyModules;
 use App\Modules\Foundation\Services\CurrentCompany;
 use App\Modules\Foundation\Services\ModuleRegistry;
@@ -19,13 +21,25 @@ class ShareFoundationProps
         private ModuleRegistry $registry,
         private CompanyModules $modules,
         private PermissionChecker $permissions,
+        private AttentionFeed $feed,
     ) {}
 
     public function handle(Request $request, Closure $next): Response
     {
         Inertia::share('foundation', fn () => $this->props($request));
+        // The bell: the same "waiting on someone" items the Dashboard shows.
+        Inertia::share('notifications', fn () => $this->notifications($request));
 
         return $next($request);
+    }
+
+    /** @return list<array{title: string, detail: string, status: string, href?: string}> */
+    private function notifications(Request $request): array
+    {
+        $user = $request->user();
+        $company = $this->current->get();
+
+        return $user instanceof User && $company ? array_slice($this->feed->for($company, $user)['attention'], 0, 10) : [];
     }
 
     /** @return array<string, mixed>|null */

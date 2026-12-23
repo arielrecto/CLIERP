@@ -22,6 +22,7 @@ declare module '@inertiajs/core' {
             auth: Auth;
             sidebarOpen: boolean;
             foundation: FoundationShared;
+            notifications: { title: string; detail: string; status: string; href?: string }[];
             [key: string]: unknown;
         };
     }
