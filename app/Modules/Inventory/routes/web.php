@@ -35,6 +35,7 @@ Route::middleware(['web', 'auth', 'verified', 'module:inventory'])->prefix('inve
 
     Route::get('warehouses', [WarehouseController::class, 'index'])->middleware('can:inventory.warehouses.view')->name('warehouses.index');
     Route::post('warehouses', [WarehouseController::class, 'store'])->middleware('can:inventory.warehouses.configure')->name('warehouses.store');
+    Route::get('warehouses/{warehouse}', [WarehouseController::class, 'show'])->middleware('can:inventory.warehouses.view')->whereNumber('warehouse')->name('warehouses.show');
     Route::put('warehouses/{warehouse}', [WarehouseController::class, 'update'])->middleware('can:inventory.warehouses.configure')->name('warehouses.update');
 
     Route::get('stock', [StockController::class, 'index'])->middleware('can:inventory.stock.view')->name('stock.index');

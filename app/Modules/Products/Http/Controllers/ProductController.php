@@ -37,16 +37,32 @@ class ProductController extends Controller
             'filters' => ['q' => $q, 'type' => $type],
             'types' => Product::TYPES,
             'units' => Unit::orderBy('name')->get(['id', 'name', 'abbreviation']),
-            'products' => $products->through(fn (Product $p) => [
-                'id' => $p->id, 'sku' => $p->sku, 'name' => $p->name, 'barcode' => $p->barcode, 'type' => $p->type,
-                'can_buy' => $p->can_buy, 'can_sell' => $p->can_sell, 'is_stocked' => $p->is_stocked,
-                'is_consumed' => $p->is_consumed, 'is_asset' => $p->is_asset, 'is_active' => $p->is_active,
-                'base_unit_id' => $p->base_unit_id, 'purchase_unit_id' => $p->purchase_unit_id, 'purchase_factor' => (float) $p->purchase_factor,
-                'sales_unit_id' => $p->sales_unit_id, 'sales_factor' => (float) $p->sales_factor, 'list_price' => (float) $p->list_price,
-                'base_unit' => $p->baseUnit->abbreviation,
-                'purchase_unit' => $p->purchaseUnit?->abbreviation, 'sales_unit' => $p->salesUnit?->abbreviation,
-            ]),
+            'products' => $products->through(fn (Product $p) => $this->present($p)),
         ]);
+    }
+
+    public function show(Product $product): Response
+    {
+        $this->company();
+        $product->load(['baseUnit', 'purchaseUnit', 'salesUnit']);
+
+        return Inertia::render('products/Product', [
+            'product' => $this->present($product), 'types' => Product::TYPES, 'units' => Unit::orderBy('name')->get(['id', 'name', 'abbreviation']),
+        ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function present(Product $p): array
+    {
+        return [
+            'id' => $p->id, 'sku' => $p->sku, 'name' => $p->name, 'barcode' => $p->barcode, 'type' => $p->type,
+            'can_buy' => $p->can_buy, 'can_sell' => $p->can_sell, 'is_stocked' => $p->is_stocked,
+            'is_consumed' => $p->is_consumed, 'is_asset' => $p->is_asset, 'is_active' => $p->is_active,
+            'base_unit_id' => $p->base_unit_id, 'purchase_unit_id' => $p->purchase_unit_id, 'purchase_factor' => (float) $p->purchase_factor,
+            'sales_unit_id' => $p->sales_unit_id, 'sales_factor' => (float) $p->sales_factor, 'list_price' => (float) $p->list_price,
+            'base_unit' => $p->baseUnit->abbreviation,
+            'purchase_unit' => $p->purchaseUnit?->abbreviation, 'sales_unit' => $p->salesUnit?->abbreviation,
+        ];
     }
 
     public function store(Request $request): RedirectResponse
@@ -55,7 +71,7 @@ class ProductController extends Controller
         $this->log->log('product.created', "Created product {$product->sku}", $product);
         Toast::success('Product created.');
 
-        return back();
+        return redirect("/products/items/{$product->id}");
     }
 
     public function update(Request $request, Product $product): RedirectResponse

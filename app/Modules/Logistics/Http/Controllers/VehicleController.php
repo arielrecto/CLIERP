@@ -28,13 +28,24 @@ class VehicleController extends Controller
         ]);
     }
 
+    public function show(Vehicle $vehicle): Response
+    {
+        return Inertia::render('logistics/Vehicle', [
+            'vehicle' => [
+                'id' => $vehicle->id, 'plate' => $vehicle->plate, 'description' => $vehicle->description, 'type' => $vehicle->vehicle_type, 'capacity' => $vehicle->capacity_kg === null ? null : (string) $vehicle->capacity_kg,
+                'driver' => $vehicle->driver, 'status' => $vehicle->status, 'odometer' => $vehicle->odometer_km, 'next_service' => $vehicle->next_service_date?->toDateString(), 'service_note' => $vehicle->service_note, 'active' => $vehicle->is_active,
+            ],
+            'statuses' => Vehicle::STATUSES,
+        ]);
+    }
+
     public function store(Request $request): RedirectResponse
     {
         $company = $this->company();
         $vehicle = Vehicle::withoutGlobalScopes()->create([...$this->validated($request, null), 'company_id' => $company->id, 'status' => Vehicle::AVAILABLE]);
         Toast::success("Added {$vehicle->plate}.");
 
-        return back();
+        return redirect("/logistics/vehicles/{$vehicle->id}");
     }
 
     public function update(Request $request, Vehicle $vehicle): RedirectResponse

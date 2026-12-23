@@ -45,6 +45,7 @@ Route::middleware(['web', 'auth', 'verified', 'module:sales'])->prefix('sales')-
 
     Route::get('salespeople', [SalespersonController::class, 'index'])->middleware('can:sales.salespeople.view')->name('salespeople.index');
     Route::post('salespeople', [SalespersonController::class, 'store'])->middleware('can:sales.salespeople.manage')->name('salespeople.store');
+    Route::get('salespeople/{person}', [SalespersonController::class, 'show'])->middleware('can:sales.salespeople.view')->whereNumber('person')->name('salespeople.show');
     Route::put('salespeople/{person}', [SalespersonController::class, 'update'])->middleware('can:sales.salespeople.manage')->name('salespeople.update');
     Route::post('commission-plans', [SalespersonController::class, 'storePlan'])->middleware('can:sales.salespeople.manage')->name('plans.store');
 

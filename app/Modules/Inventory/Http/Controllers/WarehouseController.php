@@ -34,6 +34,17 @@ class WarehouseController extends Controller
         ]);
     }
 
+    public function show(Warehouse $warehouse): Response
+    {
+        $this->company();
+        $held = StockBalance::where('warehouse_id', $warehouse->id)->where('quantity', '>', 0)->selectRaw('COUNT(*) as items, SUM(value) as value')->first();
+
+        return Inertia::render('inventory/Warehouse', ['warehouse' => [
+            'id' => $warehouse->id, 'code' => $warehouse->code, 'name' => $warehouse->name, 'address' => $warehouse->address, 'is_default' => $warehouse->is_default, 'is_active' => $warehouse->is_active,
+            'items' => (int) ($held->items ?? 0), 'value' => number_format(round((float) ($held->value ?? 0), 2), 2, '.', ''),
+        ]]);
+    }
+
     public function store(Request $request): RedirectResponse
     {
         $company = $this->company();
@@ -50,7 +61,7 @@ class WarehouseController extends Controller
         $this->log->log('warehouse.created', "Created warehouse {$warehouse->code}", $warehouse);
         Toast::success('Warehouse created.');
 
-        return back();
+        return redirect("/inventory/warehouses/{$warehouse->id}");
     }
 
     /** The code stays fixed because stock ledger rows refer to it. A warehouse holding stock cannot be deactivated. */

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
 import { ref } from 'vue';
 import FormField from '@/components/foundation/FormField.vue';
@@ -68,13 +68,12 @@ const conversion = (p: Product) => [p.purchase_unit && `1 ${p.purchase_unit} = $
 
         <div v-else-if="mode === 'table'" class="overflow-x-auto rounded-2xl border bg-card">
             <table class="w-full min-w-[760px] text-sm">
-                <thead class="border-b text-left text-muted-foreground"><tr><th class="p-3 font-medium">SKU</th><th class="p-3 font-medium">Name</th><th class="p-3 font-medium">Type</th><th class="p-3 font-medium">Behaviour</th><th class="p-3 font-medium">Unit</th><th class="p-3 font-medium">Status</th><th class="p-3" /></tr></thead>
+                <thead class="border-b text-left text-muted-foreground"><tr><th class="p-3 font-medium">SKU</th><th class="p-3 font-medium">Name</th><th class="p-3 font-medium">Type</th><th class="p-3 font-medium">Behaviour</th><th class="p-3 font-medium">Unit</th><th class="p-3 font-medium">Status</th></tr></thead>
                 <tbody>
                     <tr v-for="p in products.data" :key="p.id" class="border-b last:border-0" data-testid="product-row">
-                        <td class="p-3 font-mono">{{ p.sku }}</td><td class="p-3 font-medium">{{ p.name }}</td><td class="p-3">{{ label(p.type) }}</td>
+                        <td class="p-3 font-mono">{{ p.sku }}</td><td class="p-3 font-medium"><Link :href="`/products/items/${p.id}`" class="hover:underline" data-testid="product-link">{{ p.name }}</Link></td><td class="p-3">{{ label(p.type) }}</td>
                         <td class="p-3">{{ flags(p) }}</td><td class="p-3">{{ p.base_unit }}<div v-if="conversion(p)" class="text-xs text-muted-foreground">{{ conversion(p) }}</div></td>
                         <td class="p-3"><StatusPill :status="p.is_active ? 'active' : 'inactive'" /></td>
-                        <td class="p-3 text-right"><Button v-if="can('products.products.configure')" variant="outline" size="sm" @click="openForm(p)">Edit</Button></td>
                     </tr>
                 </tbody>
             </table>
@@ -82,10 +81,9 @@ const conversion = (p: Product) => [p.purchase_unit && `1 ${p.purchase_unit} = $
 
         <div v-else class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             <article v-for="p in products.data" :key="p.id" class="grid gap-2 rounded-2xl border bg-card p-5" data-testid="product-row">
-                <div class="flex items-start justify-between gap-2"><div><h2 class="font-semibold">{{ p.name }}</h2><p class="font-mono text-xs text-muted-foreground">{{ p.sku }}</p></div><StatusPill :status="p.is_active ? 'active' : 'inactive'" /></div>
+                <div class="flex items-start justify-between gap-2"><div><h2 class="font-semibold"><Link :href="`/products/items/${p.id}`" class="hover:underline" data-testid="product-link">{{ p.name }}</Link></h2><p class="font-mono text-xs text-muted-foreground">{{ p.sku }}</p></div><StatusPill :status="p.is_active ? 'active' : 'inactive'" /></div>
                 <p class="text-sm">{{ label(p.type) }} · {{ flags(p) }}</p>
                 <p class="text-sm text-muted-foreground">Base unit {{ p.base_unit }}<template v-if="conversion(p)"> · {{ conversion(p) }}</template></p>
-                <div v-if="can('products.products.configure')"><Button variant="outline" size="sm" @click="openForm(p)">Edit</Button></div>
             </article>
         </div>
 

@@ -51,13 +51,31 @@ class ContactController extends Controller
         ]);
     }
 
+    /** The contact as a page you edit in place. */
+    public function show(Contact $contact): Response
+    {
+        $company = $this->company();
+        $contact->load(['addresses', 'parent.addresses', 'paymentTerm:id,name', 'paymentMethod:id,name', 'children:id,parent_id,name,email,phone']);
+
+        return Inertia::render('contacts/Contact', [
+            'contact' => $this->present($contact) + [
+                'employee' => $this->employees->forContacts($company, [$contact->id])[$contact->id] ?? null,
+                'people' => $contact->children->map(fn (Contact $c) => ['id' => $c->id, 'name' => $c->name, 'email' => $c->email, 'phone' => $c->phone])->values()->all(),
+            ],
+            'terms' => PaymentTerm::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'methods' => PaymentMethod::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'parents' => Contact::where('kind', 'company')->whereKeyNot($contact->id)->orderBy('name')->get(['id', 'name']),
+            'addressTypes' => ContactAddress::TYPES,
+        ]);
+    }
+
     public function store(Request $request): RedirectResponse
     {
         $contact = DB::transaction(fn () => $this->persist(new Contact, $this->validated($request)));
         $this->log->log('contact.created', "Created contact {$contact->name}", $contact);
         Toast::success('Contact created.');
 
-        return back();
+        return redirect("/contacts/{$contact->id}");
     }
 
     public function update(Request $request, Contact $contact): RedirectResponse

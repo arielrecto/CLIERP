@@ -5,6 +5,7 @@ namespace Tests\Feature\Contacts;
 use App\Modules\Contacts\Models\Contact;
 use App\Modules\Foundation\Models\PaymentTerm;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\InteractsWithFoundation;
 use Tests\TestCase;
@@ -158,5 +159,32 @@ class ContactTest extends TestCase
 
         $this->actingAs($viewer)->get('/contacts')->assertOk();
         $this->actingAs($viewer)->post('/contacts', ['name' => 'X', 'kind' => 'company'])->assertForbidden();
+    }
+
+    public function test_a_contact_opens_as_a_page_that_saves_in_place(): void
+    {
+        $company = $this->makeCompany();
+        $this->enableModules($company, 'contacts');
+        $admin = $this->userWithRole($company);
+        $parent = Contact::withoutGlobalScopes()->create(['company_id' => $company->id, 'name' => 'Mabini Grocers', 'kind' => 'company', 'is_customer' => true, 'is_active' => true, 'credit_limit' => 1000]);
+        $person = Contact::withoutGlobalScopes()->create(['company_id' => $company->id, 'name' => 'Rina Cruz', 'kind' => 'person', 'parent_id' => $parent->id, 'is_active' => true, 'credit_limit' => 0]);
+
+        $this->actingAs($admin)->get("/contacts/{$parent->id}")->assertOk()->assertInertia(fn (AssertableInertia $p) => $p->component('contacts/Contact')
+            ->where('contact.name', 'Mabini Grocers')->has('contact.people', 1)->where('contact.people.0.name', 'Rina Cruz')->where('contact.employee', null)->has('addressTypes'));
+
+        $this->actingAs($admin)->put("/contacts/{$parent->id}", ['name' => 'Mabini Grocers Inc.', 'kind' => 'company', 'is_customer' => true, 'credit_limit' => 2500, 'tin' => '010-555-202-000',
+            'addresses' => [['type' => 'main', 'line1' => 'Public market', 'city' => 'Cabanatuan']]])->assertSessionHasNoErrors();
+        $parent->refresh();
+        $this->assertSame('Mabini Grocers Inc.', $parent->name);
+        $this->assertSame('2500.00', $parent->credit_limit);
+        $this->assertSame('Public market', $parent->addresses()->firstOrFail()->line1);
+
+        // A viewer sees the page but cannot save; another company's contact is not reachable.
+        $viewer = $this->userWithPermissions($company, ['contacts.contacts.view']);
+        $this->actingAs($viewer)->get("/contacts/{$person->id}")->assertOk();
+        $this->actingAs($viewer)->put("/contacts/{$person->id}", ['name' => 'X', 'kind' => 'person'])->assertForbidden();
+        $other = $this->makeCompany('Other');
+        $this->enableModules($other, 'contacts');
+        $this->actingAs($this->userWithRole($other))->get("/contacts/{$parent->id}")->assertNotFound();
     }
 }

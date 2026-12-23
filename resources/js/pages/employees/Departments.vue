@@ -41,11 +41,10 @@ form.transform((d) => ({ ...d, division: d.division || null, manager_id: d.manag
         <p v-if="!departments.length" class="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">No departments yet.</p>
         <div v-else class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             <article v-for="d in departments" :key="d.id" class="grid content-start gap-2 rounded-2xl border bg-card p-5" :data-testid="`department-${d.name}`">
-                <div class="flex items-start justify-between gap-2"><h2 class="font-heading text-lg font-semibold">{{ d.name }}</h2><StatusPill :status="d.is_active ? 'active' : 'inactive'" /></div>
+                <div class="flex items-start justify-between gap-2"><h2 class="font-heading text-lg font-semibold"><Link :href="`/employees/departments/${d.id}`" class="hover:underline" data-testid="department-link">{{ d.name }}</Link></h2><StatusPill :status="d.is_active ? 'active' : 'inactive'" /></div>
                 <p class="text-sm text-muted-foreground">{{ d.division ?? 'No division' }} · Managed by <Link v-if="d.manager_id" :href="`/employees/${d.manager_id}`" class="underline">{{ d.manager }}</Link><template v-else>no one yet</template></p>
                 <p class="text-sm">{{ d.responsibilities ?? 'No description yet.' }}</p>
-                <div class="mt-1 flex items-center justify-between text-sm"><span><b class="tabular-nums">{{ d.head }}</b> employees · <b class="tabular-nums">{{ d.open_positions }}</b> open</span>
-                    <Button v-if="can('employees.departments.manage')" variant="outline" size="sm" @click="openForm(d)">Edit</Button></div>
+                <div class="mt-1 flex items-center justify-between text-sm"><span><b class="tabular-nums">{{ d.head }}</b> employees · <b class="tabular-nums">{{ d.open_positions }}</b> open</span></div>
             </article>
         </div>
 

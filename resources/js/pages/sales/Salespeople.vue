@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
 import { ref } from 'vue';
 import FormField from '@/components/foundation/FormField.vue';
@@ -39,7 +39,7 @@ const savePlan = () => plan.transform((d) => ({ ...d, rate: d.rate || null, over
             <table class="w-full text-sm">
                 <thead class="text-left text-muted-foreground"><tr><th class="p-3">Name</th><th class="p-3">Territory</th><th class="p-3 text-right">Monthly target</th><th class="p-3">Plan</th><th class="p-3">Status</th></tr></thead>
                 <tbody>
-                    <tr v-for="p in people" :key="p.id" class="border-t" :data-testid="`person-${p.name}`"><td class="p-3 font-medium">{{ p.name }}</td><td class="p-3">{{ p.territory }}</td><td class="p-3 text-right tabular-nums">{{ formatMoney(Number(p.target)) }}</td><td class="p-3">{{ p.plan ?? 'No plan' }}</td><td class="p-3"><StatusPill :status="p.is_active ? 'active' : 'inactive'" /></td></tr>
+                    <tr v-for="p in people" :key="p.id" class="border-t" :data-testid="`person-${p.name}`"><td class="p-3 font-medium"><Link :href="`/sales/salespeople/${p.id}`" class="hover:underline" data-testid="person-link">{{ p.name }}</Link></td><td class="p-3">{{ p.territory }}</td><td class="p-3 text-right tabular-nums">{{ formatMoney(Number(p.target)) }}</td><td class="p-3">{{ p.plan ?? 'No plan' }}</td><td class="p-3"><StatusPill :status="p.is_active ? 'active' : 'inactive'" /></td></tr>
                     <tr v-if="!people.length"><td colspan="5" class="p-6 text-center text-muted-foreground">No salespeople yet.</td></tr>
                 </tbody>
             </table>

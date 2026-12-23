@@ -37,13 +37,28 @@ class SalespersonController extends Controller
         ]);
     }
 
+    public function show(Salesperson $person): Response
+    {
+        $this->company();
+        $person->load('plan:id,name');
+
+        return Inertia::render('sales/SalespersonRecord', [
+            'person' => [
+                'id' => $person->id, 'name' => $person->name, 'territory' => $person->territory, 'target' => (string) $person->monthly_target, 'plan_id' => $person->commission_plan_id,
+                'plan' => $person->plan->name ?? null, 'is_active' => $person->is_active, 'employee_id' => $person->employee_id,
+            ],
+            'plans' => CommissionPlan::where('is_active', true)->orderBy('name')->get(['id', 'name'])->all(),
+            'employees' => $this->employees->active($this->company()),
+        ]);
+    }
+
     public function store(Request $request): RedirectResponse
     {
         $person = Salesperson::create($this->personData($request));
         $this->log->log('salesperson.created', "Added salesperson {$person->name}", $person);
         Toast::success('Salesperson added.');
 
-        return back();
+        return redirect("/sales/salespeople/{$person->id}");
     }
 
     public function update(Request $request, Salesperson $person): RedirectResponse

@@ -10,6 +10,7 @@ Route::middleware(['web', 'auth', 'verified', 'module:employees'])->prefix('empl
 
     Route::get('departments', [DepartmentController::class, 'index'])->middleware('can:employees.departments.view')->name('departments.index');
     Route::post('departments', [DepartmentController::class, 'store'])->middleware('can:employees.departments.manage')->name('departments.store');
+    Route::get('departments/{department}', [DepartmentController::class, 'show'])->middleware('can:employees.departments.view')->name('departments.show');
     Route::put('departments/{department}', [DepartmentController::class, 'update'])->middleware('can:employees.departments.manage')->name('departments.update');
 
     Route::get('{employee}', [EmployeeController::class, 'show'])->middleware('can:employees.employees.view')->whereNumber('employee')->name('show');

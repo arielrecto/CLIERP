@@ -39,13 +39,29 @@ class DepartmentController extends Controller
         ]);
     }
 
+    public function show(Department $department): Response
+    {
+        $this->company();
+        $department->load('manager:id,name');
+        $staff = Employee::where('department_id', $department->id)->where('status', '!=', 'resigned')->orderBy('name')->get(['id', 'code', 'name', 'job_title']);
+
+        return Inertia::render('employees/Department', [
+            'department' => [
+                'id' => $department->id, 'name' => $department->name, 'division' => $department->division, 'manager_id' => $department->manager_id, 'manager' => $department->manager->name ?? null,
+                'open_positions' => $department->open_positions, 'responsibilities' => $department->responsibilities, 'is_active' => $department->is_active,
+                'staff' => $staff->map(fn (Employee $e) => ['id' => $e->id, 'code' => $e->code, 'name' => $e->name, 'job_title' => $e->job_title])->all(),
+            ],
+            'managers' => Employee::where('status', '!=', 'resigned')->orderBy('name')->get(['id', 'name'])->all(),
+        ]);
+    }
+
     public function store(Request $request): RedirectResponse
     {
         $department = Department::create($this->validated($request) + ['company_id' => $this->company()->id]);
         $this->log->log('department.created', "Added department {$department->name}", $department);
         Toast::success('Department added.');
 
-        return back();
+        return redirect("/employees/departments/{$department->id}");
     }
 
     public function update(Request $request, Department $department): RedirectResponse
