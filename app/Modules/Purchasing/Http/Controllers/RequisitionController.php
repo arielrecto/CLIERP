@@ -42,8 +42,17 @@ class RequisitionController extends Controller
                 'can_decide' => $r->status === Requisition::PENDING && $user !== null && $this->policy->canApprove($user, $company, (string) $r->total),
                 'lines' => $r->lines->map(fn ($l) => ['sku' => $l->product?->sku, 'name' => $l->product?->name, 'quantity' => (string) $l->quantity, 'unit_price' => (string) $l->unit_price]),
             ]),
-            'products' => Product::where(['is_active' => true, 'can_buy' => true])->orderBy('sku')->get(['id', 'sku', 'name']),
             'vendors' => Contact::where(['is_vendor' => true, 'is_active' => true])->orderBy('name')->get(['id', 'name']),
+        ]);
+    }
+
+    /** A new requisition opens as the same blank sheet a saved one shows. */
+    public function create(): Response
+    {
+        return Inertia::render('purchasing/Requisition', [
+            'requisition' => null,
+            'vendors' => [],
+            'products' => Product::where(['is_active' => true, 'can_buy' => true])->orderBy('sku')->get(['id', 'sku', 'name']),
         ]);
     }
 

@@ -51,6 +51,20 @@ class ContactController extends Controller
         ]);
     }
 
+    /** A blank contact on the same sheet; Save creates it. */
+    public function create(): Response
+    {
+        $this->company();
+
+        return Inertia::render('contacts/Contact', [
+            'contact' => null,
+            'terms' => PaymentTerm::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'methods' => PaymentMethod::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'parents' => Contact::where('kind', 'company')->orderBy('name')->get(['id', 'name']),
+            'addressTypes' => ContactAddress::TYPES,
+        ]);
+    }
+
     /** The contact as a page you edit in place. */
     public function show(Contact $contact): Response
     {
@@ -59,7 +73,7 @@ class ContactController extends Controller
 
         return Inertia::render('contacts/Contact', [
             'contact' => $this->present($contact) + [
-                'employee' => $this->employees->forContacts($company, [$contact->id])[$contact->id] ?? null,
+                'employee' => $this->employees->forContacts($company, [$contact->id])[$contact->id] ?? null, 'image' => $contact->imageData(),
                 'people' => $contact->children->map(fn (Contact $c) => ['id' => $c->id, 'name' => $c->name, 'email' => $c->email, 'phone' => $c->phone])->values()->all(),
             ],
             'terms' => PaymentTerm::where('is_active', true)->orderBy('name')->get(['id', 'name']),

@@ -45,9 +45,6 @@ class AgreementController extends Controller
                 'expiring' => $states->filter(fn ($s) => $s === 'expiring')->count(),
                 'vendors' => $all->filter(fn ($a) => in_array($states[$a->id], ['active', 'expiring'], true))->pluck('vendor_id')->unique()->count(),
             ],
-            'vendors' => Contact::where(['is_vendor' => true, 'is_active' => true])->orderBy('name')->get(['id', 'name']),
-            'products' => Product::where(['is_active' => true, 'can_buy' => true])->orderBy('sku')->get(['id', 'sku', 'name']),
-            'today' => now()->toDateString(),
         ]);
     }
 
@@ -63,6 +60,18 @@ class AgreementController extends Controller
         Toast::success("Created {$a->number}.");
 
         return to_route('purchasing.agreements.show', $a);
+    }
+
+    /** A new agreement opens as the same blank sheet a saved one shows. */
+    public function create(): Response
+    {
+        return Inertia::render('purchasing/Agreement', [
+            'agreement' => null,
+            'types' => AgreementService::TYPES,
+            'vendors' => Contact::where(['is_vendor' => true, 'is_active' => true])->orderBy('name')->get(['id', 'name']),
+            'products' => Product::where(['is_active' => true, 'can_buy' => true])->orderBy('sku')->get(['id', 'sku', 'name']),
+            'today' => now()->toDateString(),
+        ]);
     }
 
     public function show(Agreement $agreement): Response

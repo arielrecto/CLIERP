@@ -6,6 +6,7 @@ import FormField from '@/components/foundation/FormField.vue';
 import RecordField from '@/components/foundation/record/RecordField.vue';
 import RecordLine from '@/components/foundation/record/RecordLine.vue';
 import RecordSection from '@/components/foundation/record/RecordSection.vue';
+import RecordTotals from '@/components/foundation/record/RecordTotals.vue';
 import RecordSheet from '@/components/foundation/record/RecordSheet.vue';
 import StatusPill from '@/components/foundation/StatusPill.vue';
 import { Button } from '@/components/ui/button';
@@ -20,19 +21,34 @@ type Invoice = {
     total: string; paid: string; credited: string; balance: string; notes: string | null; journal: string | null; overdue: boolean; lines: Line[];
     credit_notes: { id: number; number: string; date: string; reason: string; total: string }[]; payments: { number: string; date: string | null; amount: string }[];
 };
-const props = defineProps<{ invoice: Invoice; today: string }>();
+type Billable = { id: number; number: string; customer: string | null; lines: { sku: string; name: string; quantity: string; price: string; tax_rate: string }[] };
+const props = defineProps<{ invoice: Invoice | null; today: string; orders?: Billable[]; order_id?: string }>();
+const isNew = computed(() => props.invoice === null);
+const BLANK: Invoice = {
+    id: 0, number: '', customer: null, customer_id: 0, order: null, date: '', due: '', status: 'draft', subtotal: '0', tax: '0', total: '0', paid: '0', credited: '0', balance: '0',
+    notes: null, journal: null, overdue: false, lines: [], credit_notes: [], payments: [],
+};
 const { can } = usePermissions();
-const i = computed(() => props.invoice);
+const i = computed(() => props.invoice ?? BLANK);
 const money = (v: string | number) => formatMoney(Number(v));
 const canEdit = computed(() => i.value.status === 'draft' && can('sales.invoices.create'));
 const shown = computed(() => (i.value.status === 'posted' && Number(i.value.balance) <= 0 ? 'paid' : i.value.status));
-const tabs = [{ key: 'details', label: 'Details' }, { key: 'lines', label: 'Items' }, { key: 'payments', label: 'Payments & credits' }];
+const tabs = computed(() => isNew.value ? [] : [{ key: 'details', label: 'Details' }, { key: 'lines', label: 'Items' }, { key: 'payments', label: 'Payments & credits' }]);
 const tab = ref('details');
 
 const fields = () => ({ due_date: i.value.due, notes: i.value.notes ?? '' });
 const form = useForm(fields());
 const save = () => form.transform((d) => ({ ...d, notes: d.notes || null })).put(`/sales/invoices/${i.value.id}`, { preserveScroll: true, onSuccess: () => form.defaults(fields()).reset() });
 const discard = () => { form.reset(); form.clearErrors(); };
+// Invoicing an order: the invoice bills exactly the delivered goods not yet invoiced, so only the order and date are asked.
+const newForm = useForm({ sales_order_id: props.order_id ?? '', invoice_date: props.today });
+const picked = computed(() => props.orders?.find((o) => String(o.id) === newForm.sales_order_id));
+const preview = computed(() => {
+    let sub = 0, tax = 0;
+    for (const l of picked.value?.lines ?? []) { const a = Math.round(Number(l.quantity) * Number(l.price) * 100) / 100; sub += a; tax += Math.round(a * Number(l.tax_rate)) / 100; }
+    return { sub, tax, total: sub + tax };
+});
+const create = () => newForm.post('/sales/invoices');
 const post = () => router.post(`/sales/invoices/${i.value.id}/post`, {}, { preserveScroll: true });
 const drop = () => router.delete(`/sales/invoices/${i.value.id}`);
 
@@ -44,16 +60,16 @@ const saveCredit = () => credit.transform((d) => ({ ...d, lines: d.lines.filter(
 </script>
 
 <template>
-    <Head :title="i.number" />
+    <Head :title="isNew ? 'Invoice an order' : i.number" />
     <div class="p-4 md:p-6">
-        <RecordSheet v-model:tab="tab" :title="i.number" :initials="(i.customer ?? 'IN').slice(0, 2)" tone="pink" :tabs="tabs" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
-            <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/sales/invoices" class="underline">Sales invoices</Link> / {{ i.number }}</p></template>
-            <template #lines>
+        <RecordSheet v-model:tab="tab" :title="isNew ? 'Invoice an order' : i.number" tone="pink" :tabs="tabs" :creating="isNew" :dirty="form.isDirty" :processing="isNew ? newForm.processing : form.processing" @save="isNew ? create() : save()" @discard="isNew ? router.visit('/sales/invoices') : discard()">
+            <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/sales/invoices" class="underline">Sales invoices</Link> / {{ isNew ? 'New' : i.number }}</p></template>
+            <template v-if="!isNew" #lines>
                 <RecordLine :icon="UserRound"><Link :href="`/contacts/${i.customer_id}`" class="underline">{{ i.customer }}</Link></RecordLine>
                 <RecordLine :icon="CalendarDays">{{ i.date }} · due {{ i.due }}<span v-if="i.overdue" class="text-destructive"> · overdue</span></RecordLine>
                 <RecordLine :icon="Wallet">{{ money(i.total) }}<template v-if="i.status === 'posted'"> · <b>owing {{ money(i.balance) }}</b></template></RecordLine>
             </template>
-            <template #status>
+            <template v-if="!isNew" #status>
                 <StatusPill :status="shown" />
                 <div class="flex flex-wrap justify-end gap-2">
                     <Button v-if="i.status === 'draft' && can('sales.invoices.post')" size="sm" data-testid="post-invoice" @click="post">Post</Button>
@@ -62,7 +78,23 @@ const saveCredit = () => credit.transform((d) => ({ ...d, lines: d.lines.filter(
                 </div>
             </template>
 
-            <template v-if="tab === 'details'">
+            <template v-if="isNew">
+                <RecordSection title="Invoice">
+                    <p class="text-sm text-muted-foreground">Only orders with delivered goods not yet invoiced are listed. The invoice covers exactly those goods and starts as a draft.</p>
+                    <RecordField v-model="newForm.sales_order_id" label="Sales order" type="select" :options="[{ value: '', label: 'Choose an order…' }, ...(orders ?? []).map((o) => ({ value: String(o.id), label: `${o.number} · ${o.customer ?? ''}` }))]" :error="newForm.errors.sales_order_id" />
+                    <RecordField v-model="newForm.invoice_date" label="Invoice date" type="date" :error="newForm.errors.invoice_date" />
+                    <p v-if="orders && !orders.length" class="text-sm text-muted-foreground">Nothing to invoice: no delivered goods are waiting.</p>
+                </RecordSection>
+                <RecordSection v-if="picked" title="What will be billed">
+                    <div class="overflow-x-auto"><table class="w-full min-w-[420px] text-sm">
+                        <thead class="text-left text-muted-foreground"><tr><th class="py-2 font-medium">Item</th><th class="py-2 text-right font-medium">Quantity</th><th class="py-2 text-right font-medium">Price</th><th class="py-2 text-right font-medium">Amount</th></tr></thead>
+                        <tbody><tr v-for="(l, k) in picked.lines" :key="k" class="border-t"><td class="py-2"><span class="font-mono">{{ l.sku }}</span> {{ l.name }}</td><td class="py-2 text-right tabular-nums">{{ Number(l.quantity) }}</td><td class="py-2 text-right tabular-nums">{{ money(l.price) }}</td><td class="py-2 text-right tabular-nums">{{ money(Number(l.quantity) * Number(l.price)) }}</td></tr></tbody>
+                    </table></div>
+                    <RecordTotals :rows="[{ label: 'Subtotal', value: money(preview.sub) }, { label: 'VAT', value: money(preview.tax) }, { label: 'Total', value: money(preview.total) }]" />
+                </RecordSection>
+            </template>
+
+            <template v-else-if="tab === 'details'">
                 <RecordSection title="Invoice">
                     <RecordField :model-value="i.customer ?? ''" label="Customer" readonly />
                     <RecordField :model-value="i.date" label="Invoice date" readonly />
@@ -71,10 +103,7 @@ const saveCredit = () => credit.transform((d) => ({ ...d, lines: d.lines.filter(
                     <p v-if="!canEdit" class="text-sm text-muted-foreground">Only a draft invoice can be changed.</p>
                 </RecordSection>
                 <RecordSection v-if="i.order" title="Sales order"><p class="text-sm">Made from <Link :href="`/sales/orders/${i.order.id}`" class="underline" data-testid="order-link">{{ i.order.number }}</Link>.</p></RecordSection>
-                <RecordSection title="Amounts">
-                    <RecordField :model-value="money(i.subtotal)" label="Subtotal" readonly />
-                    <RecordField :model-value="money(i.tax)" label="VAT" readonly />
-                    <RecordField :model-value="money(i.total)" label="Total" readonly />
+                <RecordSection v-if="i.status === 'posted'" title="Payment">
                     <template v-if="i.status === 'posted'">
                         <RecordField :model-value="money(i.paid)" label="Paid" readonly />
                         <RecordField :model-value="money(i.credited)" label="Credited" readonly />
@@ -89,6 +118,7 @@ const saveCredit = () => credit.transform((d) => ({ ...d, lines: d.lines.filter(
                     <thead class="text-left text-muted-foreground"><tr><th class="py-2 font-medium">Item</th><th class="py-2 text-right font-medium">Quantity</th><th class="py-2 text-right font-medium">Credited</th><th class="py-2 text-right font-medium">Price</th><th class="py-2 text-right font-medium">Amount</th></tr></thead>
                     <tbody><tr v-for="l in i.lines" :key="l.id" class="border-t"><td class="py-2">{{ l.name }}</td><td class="py-2 text-right tabular-nums">{{ Number(l.quantity) }}</td><td class="py-2 text-right tabular-nums">{{ Number(l.credited) }}</td><td class="py-2 text-right tabular-nums">{{ money(l.price) }}</td><td class="py-2 text-right tabular-nums">{{ money(l.amount) }}</td></tr></tbody>
                 </table></div>
+                <RecordTotals :rows="[{ label: 'Subtotal', value: money(i.subtotal) }, { label: 'VAT', value: money(i.tax) }, { label: 'Total', value: money(i.total) }]" />
             </RecordSection>
 
             <template v-else>

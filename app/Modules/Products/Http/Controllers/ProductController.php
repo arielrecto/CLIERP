@@ -41,13 +41,21 @@ class ProductController extends Controller
         ]);
     }
 
+    /** A blank product on the same sheet; Save creates it. */
+    public function create(): Response
+    {
+        $this->company();
+
+        return Inertia::render('products/Product', ['product' => null, 'types' => Product::TYPES, 'units' => Unit::orderBy('name')->get(['id', 'name', 'abbreviation'])]);
+    }
+
     public function show(Product $product): Response
     {
         $this->company();
         $product->load(['baseUnit', 'purchaseUnit', 'salesUnit']);
 
         return Inertia::render('products/Product', [
-            'product' => $this->present($product), 'types' => Product::TYPES, 'units' => Unit::orderBy('name')->get(['id', 'name', 'abbreviation']),
+            'product' => $this->present($product) + ['image' => $product->imageData()], 'types' => Product::TYPES, 'units' => Unit::orderBy('name')->get(['id', 'name', 'abbreviation']),
         ]);
     }
 

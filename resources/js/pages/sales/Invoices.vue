@@ -16,15 +16,11 @@ import type { Paginated } from '@/types';
 
 type Line = { id: number; name: string; quantity: string; credited: string; price: string; amount: string };
 type Invoice = { id: number; number: string; customer: string | null; order: string | null; date: string; due: string; status: string; subtotal: string; tax: string; total: string; paid: string; credited: string; balance: string; overdue: boolean; lines: Line[] };
-const props = defineProps<{ filters: { status: string }; statuses: string[]; invoices: Paginated<Invoice>; orders: { id: number; number: string }[]; today: string }>();
+const props = defineProps<{ filters: { status: string }; statuses: string[]; invoices: Paginated<Invoice>; today: string }>();
 const { can } = usePermissions();
 const status = ref(props.filters.status);
 const run = () => router.get('/sales/invoices', status.value ? { status: status.value } : {}, { preserveState: true, replace: true });
 const money = (v: string) => formatMoney(Number(v));
-
-const open = ref(false);
-const form = useForm({ sales_order_id: '', invoice_date: props.today });
-const save = () => form.post('/sales/invoices', { preserveScroll: true, onSuccess: () => { open.value = false; form.reset('sales_order_id'); } });
 
 const act = (i: Invoice, a: 'post') => router.post(`/sales/invoices/${i.id}/${a}`, {}, { preserveScroll: true });
 const discard = (i: Invoice) => router.delete(`/sales/invoices/${i.id}`, { preserveScroll: true });
@@ -48,7 +44,7 @@ const saveCredit = () => {
     <Head title="Sales invoices" />
     <div class="flex flex-col gap-6 p-4 md:p-6">
         <PageHeader title="Sales invoices" description="Invoice what has been delivered. A posted invoice goes on the customer's account; payments and credit notes reduce it.">
-            <Button v-if="can('sales.invoices.create')" data-testid="new-invoice" @click="open = true"><Plus /> Invoice an order</Button>
+            <Button v-if="can('sales.invoices.create')" as-child><Link href="/sales/invoices/create" data-testid="new-invoice"><Plus /> Invoice an order</Link></Button>
         </PageHeader>
         <NativeSelect v-model="status" aria-label="Status" class="w-52" :options="[{ value: '', label: 'All invoices' }, ...statuses.map((s) => ({ value: s, label: label(s) }))]" @update:model-value="run" />
 
@@ -72,17 +68,6 @@ const saveCredit = () => {
         </div>
         <Pagination :page="invoices" />
         <p v-if="$page.props.errors?.document" class="text-sm text-destructive" role="alert" data-testid="doc-error">{{ $page.props.errors.document }}</p>
-
-        <Dialog v-model:open="open">
-            <DialogContent class="sm:max-w-md">
-                <DialogHeader><DialogTitle>Invoice an order</DialogTitle><DialogDescription>Only orders with delivered goods not yet invoiced are listed. The invoice covers exactly those goods.</DialogDescription></DialogHeader>
-                <form class="grid gap-4" @submit.prevent="save">
-                    <FormField label="Sales order" for="i-order" :error="form.errors.sales_order_id"><NativeSelect id="i-order" v-model="form.sales_order_id" :options="[{ value: '', label: 'Choose an order…' }, ...orders.map((o) => ({ value: String(o.id), label: o.number }))]" /></FormField>
-                    <FormField label="Invoice date" for="i-date"><Input id="i-date" v-model="form.invoice_date" type="date" required /></FormField>
-                    <DialogFooter><Button type="button" variant="outline" @click="open = false">Cancel</Button><Button type="submit" :disabled="form.processing" data-testid="save-invoice">Create draft</Button></DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
 
         <Dialog :open="crediting !== null" @update:open="(v) => { if (!v) crediting = null; }">
             <DialogContent v-if="crediting" class="sm:max-w-lg">

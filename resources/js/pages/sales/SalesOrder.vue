@@ -5,9 +5,11 @@ import { computed, ref } from 'vue';
 import RecordField from '@/components/foundation/record/RecordField.vue';
 import RecordLine from '@/components/foundation/record/RecordLine.vue';
 import RecordSection from '@/components/foundation/record/RecordSection.vue';
+import RecordTotals from '@/components/foundation/record/RecordTotals.vue';
 import RecordSheet from '@/components/foundation/record/RecordSheet.vue';
 import StatusPill from '@/components/foundation/StatusPill.vue';
 import { Button } from '@/components/ui/button';
+import LineEditor from '@/components/sales/LineEditor.vue';
 import { usePermissions } from '@/composables/usePermissions';
 import { formatMoney, label } from '@/lib/format';
 
@@ -17,40 +19,57 @@ type Order = {
     address: string | null; notes: string | null; from_quote: boolean; salesperson_id: number | null; subtotal: string; tax: string; total: string; lines: Line[];
     invoices: { id: number; number: string; date: string; status: string; total: string }[];
 };
-const props = defineProps<{ order: Order; warehouses: { id: number; code: string; name: string }[]; salespeople: { id: number; name: string }[]; viaLogistics: boolean }>();
+const props = defineProps<{
+    order: Order | null; warehouses: { id: number; code: string; name: string; is_default?: boolean }[]; salespeople: { id: number; name: string }[]; viaLogistics: boolean;
+    customers?: { id: number; name: string; type: string }[]; products?: { id: number; sku: string; name: string; list_price: string; unit: string | null }[]; today?: string;
+}>();
+const isNew = computed(() => props.order === null);
+const BLANK: Order = {
+    id: 0, number: '', customer: null, customer_id: 0, date: '', delivery_date: null, status: 'draft', warehouse_id: props.warehouses.find((w) => w.is_default)?.id ?? null, warehouse: null,
+    address: null, notes: null, from_quote: false, salesperson_id: null, subtotal: '0', tax: '0', total: '0', lines: [], invoices: [],
+};
 const { can } = usePermissions();
-const o = computed(() => props.order);
+const o = computed(() => props.order ?? BLANK);
 const money = (v: string | number) => formatMoney(Number(v));
 const qty = (v: string) => Number(v).toLocaleString('en-PH', { maximumFractionDigits: 4 });
-const canEdit = computed(() => o.value.status === 'draft' && can('sales.orders.create'));
+const canEdit = computed(() => (isNew.value || o.value.status === 'draft') && can('sales.orders.create'));
 const canDeliver = computed(() => ['approved', 'partially_delivered'].includes(o.value.status) && o.value.lines.some((l) => Number(l.delivered) < Number(l.quantity) + Number(l.free) - 1e-9) && can('sales.orders.deliver'));
-const tabs = [{ key: 'details', label: 'Details' }, { key: 'lines', label: 'Items' }, { key: 'invoices', label: 'Invoices' }];
+const tabs = computed(() => isNew.value ? [] : [{ key: 'details', label: 'Details' }, { key: 'lines', label: 'Items' }, { key: 'invoices', label: 'Invoices' }]);
 const tab = ref('details');
 
 const fields = () => ({
     salesperson_id: o.value.salesperson_id ? String(o.value.salesperson_id) : '', delivery_date: o.value.delivery_date ?? '', warehouse_id: o.value.warehouse_id ? String(o.value.warehouse_id) : '',
-    delivery_address: o.value.address ?? '', notes: o.value.notes ?? '',
+    delivery_address: o.value.address ?? '', notes: o.value.notes ?? '', contact_id: '', order_date: props.today ?? '',
 });
 const form = useForm(fields());
-const save = () => form.transform((d) => ({ ...d, salesperson_id: d.salesperson_id || null, delivery_date: d.delivery_date || null, warehouse_id: d.warehouse_id || null, delivery_address: d.delivery_address || null, notes: d.notes || null }))
-    .put(`/sales/orders/${o.value.id}`, { preserveScroll: true, onSuccess: () => form.defaults(fields()).reset() });
-const discard = () => { form.reset(); form.clearErrors(); };
+const newLines = ref([{ product_id: '', quantity: '', unit_price: '' }]);
+const subtotal = ref(0);
+const lineErrors = computed(() => Object.entries(form.errors).filter(([k]) => k.startsWith('lines')).map(([, m]) => m).join(' '));
+form.transform((d) => ({
+    ...d, salesperson_id: d.salesperson_id || null, delivery_date: d.delivery_date || null, warehouse_id: d.warehouse_id || null, delivery_address: d.delivery_address || null, notes: d.notes || null,
+    ...(isNew.value ? { lines: newLines.value.filter((l) => l.product_id && l.quantity).map((l) => ({ ...l, unit_price: l.unit_price || null })) } : {}),
+}));
+const save = () => isNew.value
+    ? form.post('/sales/orders')
+    : form.put(`/sales/orders/${o.value.id}`, { preserveScroll: true, onSuccess: () => form.defaults(fields()).reset() });
+const discard = () => { if (isNew.value) { router.visit('/sales/orders'); return; } form.reset(); form.clearErrors(); };
 const act = (a: string) => router.post(`/sales/orders/${o.value.id}/${a}`, {}, { preserveScroll: true });
 </script>
 
 <template>
-    <Head :title="o.number" />
+    <Head :title="isNew ? 'New sales order' : o.number" />
     <div class="p-4 md:p-6">
-        <RecordSheet v-model:tab="tab" :title="o.number" :initials="(o.customer ?? 'SO').slice(0, 2)" tone="pink" :tabs="tabs" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
-            <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/sales/orders" class="underline">Sales orders</Link> / {{ o.number }}</p></template>
-            <template #lines>
+        <RecordSheet v-model:tab="tab" :title="isNew ? 'New sales order' : o.number" tone="pink" :tabs="tabs" :creating="isNew" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
+            <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/sales/orders" class="underline">Sales orders</Link> / {{ isNew ? 'New' : o.number }}</p></template>
+            <template v-if="!isNew" #lines>
                 <RecordLine :icon="UserRound"><Link :href="`/contacts/${o.customer_id}`" class="underline">{{ o.customer }}</Link></RecordLine>
                 <RecordLine :icon="CalendarDays">{{ o.date }}<template v-if="o.delivery_date"> · deliver by {{ o.delivery_date }}</template><template v-if="o.from_quote"> · from a quotation</template></RecordLine>
                 <RecordLine :icon="Wallet">{{ money(o.total) }} <span class="text-muted-foreground">incl. VAT</span></RecordLine>
             </template>
-            <template #status>
+            <template v-if="!isNew" #status>
                 <StatusPill :status="o.status" />
                 <div class="flex flex-wrap justify-end gap-2">
+                    <Button v-if="o.lines.some((l) => Number(l.delivered) > 0) && can('sales.invoices.create')" size="sm" variant="outline" as-child><Link :href="`/sales/invoices/create?order=${o.id}`" data-testid="invoice-order">Invoice</Link></Button>
                     <Button v-if="o.status === 'draft' && can('sales.orders.approve')" size="sm" data-testid="approve-order" @click="act('approve')">Approve</Button>
                     <Button v-if="canDeliver && viaLogistics" size="sm" data-testid="send-order" @click="act('send')">Send to Logistics</Button>
                     <Button v-if="canDeliver && !viaLogistics" size="sm" data-testid="deliver-order" @click="act('deliver')">Deliver now</Button>
@@ -58,10 +77,12 @@ const act = (a: string) => router.post(`/sales/orders/${o.value.id}/${a}`, {}, {
                 </div>
             </template>
 
-            <template v-if="tab === 'details'">
+            <template v-if="isNew || tab === 'details'">
                 <RecordSection title="Order">
-                    <RecordField :model-value="o.customer ?? ''" label="Customer" readonly />
-                    <RecordField :model-value="o.date" label="Order date" readonly />
+                    <RecordField v-if="isNew" v-model="form.contact_id" label="Customer" type="select" :options="[{ value: '', label: 'Choose a customer…' }, ...(customers ?? []).map((c) => ({ value: String(c.id), label: c.name }))]" :error="form.errors.contact_id" />
+                    <RecordField v-else :model-value="o.customer ?? ''" label="Customer" readonly />
+                    <RecordField v-if="isNew" v-model="form.order_date" label="Order date" type="date" :error="form.errors.order_date" />
+                    <RecordField v-else :model-value="o.date" label="Order date" readonly />
                     <RecordField v-if="salespeople.length" v-model="form.salesperson_id" label="Salesperson" type="select" :options="[{ value: '', label: 'None' }, ...salespeople.map((s) => ({ value: String(s.id), label: s.name }))]" :readonly="!canEdit" :error="form.errors.salesperson_id" />
                     <RecordField v-model="form.notes" label="Notes" :readonly="!canEdit" :error="form.errors.notes" />
                     <p v-if="!canEdit" class="text-sm text-muted-foreground">Only a draft order can be changed.</p>
@@ -71,10 +92,11 @@ const act = (a: string) => router.post(`/sales/orders/${o.value.id}/${a}`, {}, {
                     <RecordField v-if="warehouses.length" v-model="form.warehouse_id" label="From warehouse" type="select" :options="warehouses.map((w) => ({ value: String(w.id), label: `${w.code} · ${w.name}` }))" :readonly="!canEdit" :error="form.errors.warehouse_id" />
                     <RecordField v-model="form.delivery_address" label="Delivery address" placeholder="Customer's delivery address" :readonly="!canEdit" />
                 </RecordSection>
-                <RecordSection title="Amounts">
-                    <RecordField :model-value="money(o.subtotal)" label="Subtotal" readonly />
-                    <RecordField :model-value="money(o.tax)" label="VAT" readonly />
-                    <RecordField :model-value="money(o.total)" label="Total" readonly />
+                <RecordSection v-if="isNew" title="Items">
+                    <p class="text-sm text-muted-foreground">Leave a price blank to use the price rules. Type one to override them.</p>
+                    <LineEditor v-model="newLines" v-model:subtotal="subtotal" :products="products ?? []" :customer-id="form.contact_id" :error="lineErrors" />
+                    <RecordTotals :rows="[{ label: 'Subtotal before VAT', value: money(subtotal) }]" />
+                    <p class="text-right text-xs text-muted-foreground">VAT is added per item when the order is saved.</p>
                 </RecordSection>
             </template>
 
@@ -83,6 +105,7 @@ const act = (a: string) => router.post(`/sales/orders/${o.value.id}/${a}`, {}, {
                     <thead class="text-left text-muted-foreground"><tr><th class="py-2 font-medium">Item</th><th class="py-2 text-right font-medium">Ordered</th><th class="py-2 text-right font-medium">Delivered</th><th class="py-2 text-right font-medium">Price</th><th class="py-2 text-right font-medium">Amount</th></tr></thead>
                     <tbody><tr v-for="(l, i) in o.lines" :key="i" class="border-t"><td class="py-2">{{ l.name }}<span v-if="l.rule" class="text-muted-foreground"> · {{ l.rule }}</span></td><td class="py-2 text-right tabular-nums">{{ qty(l.quantity) }} {{ l.unit }}<span v-if="Number(l.free) > 0"> + {{ qty(l.free) }} free</span></td><td class="py-2 text-right tabular-nums">{{ qty(l.delivered) }}</td><td class="py-2 text-right tabular-nums">{{ money(l.price) }}</td><td class="py-2 text-right tabular-nums">{{ money(l.amount) }}</td></tr></tbody>
                 </table></div>
+                <RecordTotals :rows="[{ label: 'Subtotal', value: money(o.subtotal) }, { label: 'VAT', value: money(o.tax) }, { label: 'Total', value: money(o.total) }]" />
             </RecordSection>
 
             <RecordSection v-else title="Invoices">

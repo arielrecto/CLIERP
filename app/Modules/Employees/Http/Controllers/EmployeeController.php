@@ -56,6 +56,17 @@ class EmployeeController extends Controller
         ]);
     }
 
+    /** A blank profile on the same sheet; Save hires the employee. */
+    public function create(Request $request): Response
+    {
+        $company = $this->company();
+        $sawPay = $request->user() !== null && $this->permissions->allows($request->user(), 'employees.payroll.manage', $company);
+
+        return Inertia::render('employees/Profile', [
+            'employee' => null, 'entries' => [], 'contributions' => null, 'options' => $this->options(), 'entryKinds' => EmployeeEntry::KINDS, 'canSeePay' => $sawPay,
+        ]);
+    }
+
     public function show(Request $request, Employee $employee): Response
     {
         $company = $this->company();
@@ -63,7 +74,7 @@ class EmployeeController extends Controller
         $sawPay = $request->user() !== null && $this->permissions->allows($request->user(), 'employees.payroll.view', $company);
 
         return Inertia::render('employees/Profile', [
-            'employee' => $this->profile($employee, $sawPay),
+            'employee' => $this->profile($employee, $sawPay) + ['image' => $employee->imageData()],
             'entries' => $employee->entries->map(fn (EmployeeEntry $e) => [
                 'id' => $e->id, 'kind' => $e->kind, 'title' => $e->title, 'organization' => $e->organization, 'period' => $e->period, 'detail' => $e->detail, 'level' => $e->level,
             ])->all(),

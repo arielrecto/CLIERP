@@ -3,6 +3,7 @@
 namespace App\Modules\Contacts\Models;
 
 use App\Modules\Foundation\Concerns\BelongsToCompany;
+use App\Modules\Foundation\Concerns\HasFiles;
 use App\Modules\Foundation\Models\PaymentMethod;
 use App\Modules\Foundation\Models\PaymentTerm;
 use Illuminate\Database\Eloquent\Model;
@@ -30,7 +31,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class Contact extends Model
 {
-    use BelongsToCompany;
+    use BelongsToCompany, HasFiles;
 
     public const KINDS = ['company', 'person'];
 

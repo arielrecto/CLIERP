@@ -62,8 +62,11 @@ class PurchasingPagesTest extends TestCase
 
         $line = $po->lines->first()->id;
         $this->actingAs($admin)->post("/purchasing/orders/{$po->id}/receipts", ['date' => '2026-03-12', 'lines' => [['line_id' => $line, 'received' => 10, 'accepted' => 10]]])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->get("/purchasing/invoices/create?order={$po->id}")->assertOk()->assertInertia(fn (Assert $p) => $p
+            ->component('purchasing/PurchaseInvoice')->where('invoice', null)->has('invoiceable', 1)->where('invoiceable.0.lines.0.billable', '10.0000')->where('order_id', (string) $po->id));
         $this->actingAs($admin)->post("/purchasing/orders/{$po->id}/invoices", ['invoice_no' => 'INV-9', 'date' => '2026-03-15', 'lines' => [['line_id' => $line, 'quantity' => 10, 'unit_price' => 1000]]])->assertSessionHasNoErrors();
 
+        $this->actingAs($admin)->get('/purchasing/invoices/create')->assertInertia(fn (Assert $p) => $p->has('invoiceable', 0)); // fully billed
         $this->assertSame('received', $po->fresh()->status);
         $this->assertSame('posted', PurchaseInvoice::firstOrFail()->status);
         $bill = PurchaseInvoice::firstOrFail();

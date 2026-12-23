@@ -2,6 +2,7 @@
 
 use App\Modules\Foundation\Http\Controllers\ActivityLogController;
 use App\Modules\Foundation\Http\Controllers\CompanyController;
+use App\Modules\Foundation\Http\Controllers\FileController;
 use App\Modules\Foundation\Http\Controllers\FiscalPeriodController;
 use App\Modules\Foundation\Http\Controllers\ModuleController;
 use App\Modules\Foundation\Http\Controllers\NumberingController;
@@ -12,6 +13,9 @@ use App\Modules\Foundation\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['web', 'auth', 'verified'])->prefix('foundation')->name('foundation.')->group(function () {
+    Route::post('files', [FileController::class, 'store'])->name('files.store');
+    Route::get('files/{file}', [FileController::class, 'show'])->whereNumber('file')->name('files.show');
+    Route::delete('files/{file}', [FileController::class, 'destroy'])->whereNumber('file')->name('files.destroy');
     Route::post('company/switch', [CompanyController::class, 'switch'])->name('company.switch');
 
     Route::get('companies', [CompanyController::class, 'index'])->middleware('can:foundation.companies.view')->name('companies.index');

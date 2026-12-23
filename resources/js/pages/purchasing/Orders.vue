@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { Plus, Trash2 } from '@lucide/vue';
-import { computed, reactive, ref } from 'vue';
+import { Head, Link, router } from '@inertiajs/vue3';
+import { Plus } from '@lucide/vue';
+import { reactive, ref } from 'vue';
 import FormField from '@/components/foundation/FormField.vue';
 import NativeSelect from '@/components/foundation/NativeSelect.vue';
 import PageHeader from '@/components/foundation/PageHeader.vue';
@@ -18,7 +18,6 @@ type Line = { sku: string; name: string; unit: string | null; quantity: string; 
 type Order = { id: number; number: string; vendor: string; date: string; expected: string | null; status: string; subtotal: string; tax_total: string; total: string; notes: string | null; decision_note: string | null; approver: string | null; can_decide: boolean; lines: Line[] };
 const props = defineProps<{
     filters: { q: string; status: string | null }; statuses: string[]; orders: Paginated<Order>;
-    vendors: { id: number; name: string; payment_term_id: number | null }[]; terms: { id: number; name: string }[]; products: { id: number; sku: string; name: string }[]; today: string;
 }>();
 const { can } = usePermissions();
 const money = (v: string | number) => formatMoney(Number(v));
@@ -31,18 +30,6 @@ const run = () => router.get('/purchasing/orders', { q: q.value || undefined, st
 const act = (o: Order, action: string, data: Record<string, string> = {}) => router.post(`/purchasing/orders/${o.id}/${action}`, data, { preserveScroll: true });
 const tone = (s: string) => ({ for_approval: 'closed', draft: 'inactive', approved: 'active', partially_received: 'closed', received: 'active', rejected: 'locked', cancelled: 'locked' })[s] ?? 'inactive';
 
-const open = ref(false);
-const blank = () => ({ product_id: '', quantity: '', unit_price: '', tax_rate: '12' });
-const form = useForm({ vendor_id: '', order_date: props.today, expected_date: '', payment_term_id: '', notes: '', lines: [blank()] });
-const totals = computed(() => {
-    let sub = 0, tax = 0;
-    for (const l of form.lines) { const a = Math.round(Number(l.quantity || 0) * Number(l.unit_price || 0) * 100) / 100; sub += a; tax += Math.round(a * Number(l.tax_rate || 0)) / 100; }
-    return { sub, tax, total: sub + tax };
-});
-const lineErrors = computed(() => Object.entries(form.errors).filter(([k]) => k.startsWith('lines')).map(([, m]) => m));
-function openForm() { form.reset(); form.clearErrors(); form.lines = [blank()]; open.value = true; }
-const create = () => form.transform((d) => ({ ...d, expected_date: d.expected_date || null, payment_term_id: d.payment_term_id || null })).post('/purchasing/orders', { preserveScroll: true, onSuccess: () => (open.value = false) });
-
 const rejecting = ref<Order | null>(null);
 const note = ref('');
 function reject() { if (rejecting.value && note.value) { act(rejecting.value, 'reject', { note: note.value }); rejecting.value = null; note.value = ''; } }
@@ -52,7 +39,7 @@ function reject() { if (rejecting.value && note.value) { act(rejecting.value, 'r
     <Head title="Purchase orders" />
     <div class="flex flex-col gap-6 p-4 md:p-6">
         <PageHeader title="Purchase orders" description="Ordered, received and invoiced quantities are kept separate. An order needs the approver for its amount before goods can be received.">
-            <Button v-if="can('purchasing.orders.create')" data-testid="new-order" @click="openForm"><Plus /> New purchase order</Button>
+            <Button v-if="can('purchasing.orders.create')" as-child><Link href="/purchasing/orders/create" data-testid="new-order"><Plus /> New purchase order</Link></Button>
         </PageHeader>
         <form class="flex flex-wrap gap-2" role="search" @submit.prevent="run">
             <Input v-model="q" class="max-w-xs" placeholder="Search number or vendor" aria-label="Search orders" />
@@ -88,33 +75,6 @@ function reject() { if (rejecting.value && note.value) { act(rejecting.value, 'r
             </table>
         </div>
         <Pagination :page="orders" />
-
-        <Dialog v-model:open="open">
-            <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
-                <DialogHeader><DialogTitle>New purchase order</DialogTitle><DialogDescription>Prices are VAT-exclusive. The VAT rate you pick is copied onto the line, so later rate changes never alter this order.</DialogDescription></DialogHeader>
-                <form class="grid gap-4" @submit.prevent="create">
-                    <div class="grid gap-4 sm:grid-cols-2">
-                        <FormField label="Vendor" for="po-vendor" :error="form.errors.vendor_id"><NativeSelect id="po-vendor" v-model="form.vendor_id" :options="[{ value: '', label: 'Choose a vendor…' }, ...vendors.map((v) => ({ value: String(v.id), label: v.name }))]" /></FormField>
-                        <FormField label="Payment terms (blank = vendor default)" for="po-terms"><NativeSelect id="po-terms" v-model="form.payment_term_id" :options="[{ value: '', label: 'Vendor default' }, ...terms.map((t) => ({ value: String(t.id), label: t.name }))]" /></FormField>
-                        <FormField label="Order date" for="po-date" :error="form.errors.order_date"><Input id="po-date" v-model="form.order_date" type="date" required /></FormField>
-                        <FormField label="Expected delivery" for="po-exp" :error="form.errors.expected_date"><Input id="po-exp" v-model="form.expected_date" type="date" /></FormField>
-                    </div>
-                    <div class="grid gap-2">
-                        <div v-for="(l, i) in form.lines" :key="i" class="grid grid-cols-[1fr_5.5rem_6.5rem_5.5rem_auto] items-center gap-2">
-                            <NativeSelect v-model="l.product_id" :aria-label="`Item ${i + 1}`" :options="[{ value: '', label: 'Item…' }, ...products.map((p) => ({ value: String(p.id), label: `${p.sku} · ${p.name}` }))]" />
-                            <Input v-model="l.quantity" type="number" min="0" step="0.0001" placeholder="Qty" :aria-label="`Quantity ${i + 1}`" />
-                            <Input v-model="l.unit_price" type="number" min="0" step="0.0001" placeholder="Price" :aria-label="`Price ${i + 1}`" />
-                            <NativeSelect v-model="l.tax_rate" :aria-label="`VAT ${i + 1}`" :options="[{ value: '12', label: 'VAT 12%' }, { value: '0', label: 'No VAT' }]" />
-                            <Button type="button" variant="ghost" size="icon" :disabled="form.lines.length <= 1" :aria-label="`Remove line ${i + 1}`" @click="form.lines.splice(i, 1)"><Trash2 /></Button>
-                        </div>
-                        <Button type="button" variant="outline" size="sm" class="w-fit" @click="form.lines.push(blank())"><Plus /> Add line</Button>
-                    </div>
-                    <p class="text-sm text-muted-foreground" data-testid="po-totals">Subtotal {{ money(totals.sub) }} · VAT {{ money(totals.tax) }} · Total <strong>{{ money(totals.total) }}</strong></p>
-                    <p v-for="(m, k) in lineErrors" :key="k" class="text-sm text-red-600" role="alert" data-testid="po-error">{{ m }}</p>
-                    <DialogFooter><Button type="button" variant="outline" @click="open = false">Cancel</Button><Button type="submit" :disabled="form.processing" data-testid="save-order">Save as draft</Button></DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
 
         <Dialog :open="!!rejecting" @update:open="(v) => !v && (rejecting = null)">
             <DialogContent class="sm:max-w-md">

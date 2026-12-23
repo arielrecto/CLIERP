@@ -54,6 +54,16 @@ class OrderController extends Controller
                     'accepted' => (string) $l->accepted_quantity, 'invoiced' => (string) $l->invoiced_quantity,
                 ]),
             ]),
+        ]);
+    }
+
+    /** A new order opens as the same blank sheet a saved order shows. */
+    public function create(): Response
+    {
+        $company = $this->company();
+
+        return Inertia::render('purchasing/PurchaseOrder', [
+            'order' => null,
             'vendors' => Contact::where(['is_vendor' => true, 'is_active' => true])->orderBy('name')->get(['id', 'name', 'payment_term_id']),
             'terms' => PaymentTerm::where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'products' => Product::where(['is_active' => true, 'can_buy' => true])->orderBy('sku')->get(['id', 'sku', 'name']),

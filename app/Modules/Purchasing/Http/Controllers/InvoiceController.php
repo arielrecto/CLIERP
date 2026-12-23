@@ -26,8 +26,6 @@ class InvoiceController extends Controller
 
     public function index(): Response
     {
-        $company = $this->company();
-        $rates = app()->bound(WithholdingRates::class) ? app(WithholdingRates::class) : null;
 
         $invoices = PurchaseInvoice::with(['vendor:id,name', 'order:id,number', 'lines.orderLine.product:id,sku,name'])->orderByDesc('id')->paginate(20);
 
@@ -38,8 +36,21 @@ class InvoiceController extends Controller
                 'ewt_rate' => (string) $i->ewt_rate, 'ewt' => (string) $i->ewt_amount, 'net' => (string) $i->net_payable, 'issues' => $i->match_issues ?? [], 'journal' => $i->journal_number,
                 'lines' => $i->lines->map(fn ($l) => ['sku' => $l->orderLine->product?->sku, 'quantity' => (string) $l->quantity, 'unit_price' => (string) $l->unit_price, 'amount' => (string) $l->amount]),
             ]),
+        ]);
+    }
+
+    /** Recording a vendor bill opens the same sheet a recorded one shows; ?order= picks the order up front. */
+    public function create(Request $request): Response
+    {
+        $company = $this->company();
+        $rates = app()->bound(WithholdingRates::class) ? app(WithholdingRates::class) : null;
+
+        return Inertia::render('purchasing/PurchaseInvoice', [
+            'invoice' => null,
             'invoiceable' => PurchaseOrder::with(['vendor:id,name,withholding_atc', 'lines.product:id,sku,name'])
                 ->whereIn('status', [PurchaseOrder::APPROVED, PurchaseOrder::PARTIALLY_RECEIVED, PurchaseOrder::RECEIVED])->orderBy('number')->get()
+                // Fully billed orders have nothing left to invoice; a bill ahead of receipt is still allowed (it goes on hold).
+                ->filter(fn (PurchaseOrder $o) => $o->lines->contains(fn ($l) => bccomp((string) $l->invoiced_quantity, (string) $l->quantity, 4) < 0))
                 ->map(fn (PurchaseOrder $o) => [
                     'id' => $o->id, 'number' => $o->number, 'vendor' => $o->vendor?->name,
                     'ewt_rate' => $rates?->rateFor($company, $o->vendor?->withholding_atc),
@@ -50,6 +61,7 @@ class InvoiceController extends Controller
                     ]),
                 ])->values(),
             'today' => now($company->timezone)->toDateString(),
+            'order_id' => (string) $request->query('order', ''),
         ]);
     }
 

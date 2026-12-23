@@ -37,6 +37,16 @@ class SalespersonController extends Controller
         ]);
     }
 
+    /** A blank salesperson on the same sheet; Save adds them. */
+    public function create(): Response
+    {
+        $this->company();
+
+        return Inertia::render('sales/SalespersonRecord', [
+            'person' => null, 'plans' => CommissionPlan::where('is_active', true)->orderBy('name')->get(['id', 'name'])->all(), 'employees' => $this->employees->active($this->company()),
+        ]);
+    }
+
     public function show(Salesperson $person): Response
     {
         $this->company();

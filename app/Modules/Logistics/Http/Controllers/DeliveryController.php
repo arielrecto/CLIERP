@@ -47,6 +47,17 @@ class DeliveryController extends Controller
             ]),
             'warehouses' => $warehouses,
             'vehicles' => Vehicle::where('is_active', true)->orderBy('plate')->get(['id', 'plate', 'description', 'driver', 'status']),
+        ]);
+    }
+
+    /** A new delivery opens as the same blank sheet a saved one shows. */
+    public function create(WarehouseDirectory $directory): Response
+    {
+        $company = $this->company();
+
+        return Inertia::render('logistics/Delivery', [
+            'delivery' => null, 'vehicles' => [],
+            'warehouses' => $directory->active($company),
             'products' => Product::where(['is_stocked' => true, 'is_active' => true])->orderBy('sku')->get(['id', 'sku', 'name']),
             'today' => now($company->timezone)->toDateString(),
         ]);

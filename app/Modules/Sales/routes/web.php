@@ -19,6 +19,7 @@ Route::middleware(['web', 'auth', 'verified', 'module:sales'])->prefix('sales')-
 
     Route::get('quotations', [QuotationController::class, 'index'])->middleware('can:sales.quotations.view')->name('quotations.index');
     Route::post('quotations', [QuotationController::class, 'store'])->middleware('can:sales.quotations.manage')->name('quotations.store');
+    Route::get('quotations/create', [QuotationController::class, 'create'])->middleware('can:sales.quotations.manage')->name('quotations.create');
     Route::get('quotations/{quotation}', [QuotationController::class, 'show'])->whereNumber('quotation')->middleware('can:sales.quotations.view')->name('quotations.show');
     Route::put('quotations/{quotation}', [QuotationController::class, 'update'])->whereNumber('quotation')->middleware('can:sales.quotations.manage')->name('quotations.update');
     Route::post('quotations/{quotation}/send', [QuotationController::class, 'send'])->middleware('can:sales.quotations.manage')->name('quotations.send');
@@ -28,6 +29,7 @@ Route::middleware(['web', 'auth', 'verified', 'module:sales'])->prefix('sales')-
 
     Route::get('orders', [OrderController::class, 'index'])->middleware('can:sales.orders.view')->name('orders.index');
     Route::post('orders', [OrderController::class, 'store'])->middleware('can:sales.orders.create')->name('orders.store');
+    Route::get('orders/create', [OrderController::class, 'create'])->middleware('can:sales.orders.create')->name('orders.create');
     Route::get('orders/{order}', [OrderController::class, 'show'])->whereNumber('order')->middleware('can:sales.orders.view')->name('orders.show');
     Route::put('orders/{order}', [OrderController::class, 'update'])->whereNumber('order')->middleware('can:sales.orders.create')->name('orders.update');
     Route::post('orders/{order}/approve', [OrderController::class, 'approve'])->middleware('can:sales.orders.approve')->name('orders.approve');
@@ -37,6 +39,7 @@ Route::middleware(['web', 'auth', 'verified', 'module:sales'])->prefix('sales')-
 
     Route::get('invoices', [InvoiceController::class, 'index'])->middleware('can:sales.invoices.view')->name('invoices.index');
     Route::post('invoices', [InvoiceController::class, 'store'])->middleware('can:sales.invoices.create')->name('invoices.store');
+    Route::get('invoices/create', [InvoiceController::class, 'create'])->middleware('can:sales.invoices.create')->name('invoices.create');
     Route::get('invoices/{invoice}', [InvoiceController::class, 'show'])->whereNumber('invoice')->middleware('can:sales.invoices.view')->name('invoices.show');
     Route::put('invoices/{invoice}', [InvoiceController::class, 'update'])->whereNumber('invoice')->middleware('can:sales.invoices.create')->name('invoices.update');
     Route::post('invoices/{invoice}/post', [InvoiceController::class, 'post'])->middleware('can:sales.invoices.post')->name('invoices.post');
@@ -51,6 +54,7 @@ Route::middleware(['web', 'auth', 'verified', 'module:sales'])->prefix('sales')-
 
     Route::get('salespeople', [SalespersonController::class, 'index'])->middleware('can:sales.salespeople.view')->name('salespeople.index');
     Route::post('salespeople', [SalespersonController::class, 'store'])->middleware('can:sales.salespeople.manage')->name('salespeople.store');
+    Route::get('salespeople/create', [SalespersonController::class, 'create'])->middleware('can:sales.salespeople.manage')->name('salespeople.create');
     Route::get('salespeople/{person}', [SalespersonController::class, 'show'])->middleware('can:sales.salespeople.view')->whereNumber('person')->name('salespeople.show');
     Route::put('salespeople/{person}', [SalespersonController::class, 'update'])->middleware('can:sales.salespeople.manage')->name('salespeople.update');
     Route::post('commission-plans', [SalespersonController::class, 'storePlan'])->middleware('can:sales.salespeople.manage')->name('plans.store');

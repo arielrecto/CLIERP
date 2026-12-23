@@ -25,7 +25,7 @@ class ReceivablesTest extends TestCase
     use InteractsWithFoundation, MakesStock, RefreshDatabase;
 
     /** @return array{0: Company, 1: User, 2: SalesOrder} */
-    private function deliveredOrder(array $modules, string $qty = '10'): array
+    private function deliveredOrder(array $modules, string $qty = '10', bool $deliver = true): array
     {
         $company = $this->makeCompany();
         $this->enableModules($company, 'contacts', 'products', 'sales', 'inventory', ...$modules);
@@ -37,7 +37,9 @@ class ReceivablesTest extends TestCase
         $this->actingAs($admin)->post('/sales/orders', ['contact_id' => $customer->id, 'order_date' => '2026-03-10', 'warehouse_id' => $main->id, 'delivery_address' => 'Mabini', 'lines' => [['product_id' => $product->id, 'quantity' => $qty]]])->assertSessionHasNoErrors();
         $order = SalesOrder::withoutGlobalScopes()->latest('id')->firstOrFail();
         $this->actingAs($admin)->post("/sales/orders/{$order->id}/approve")->assertSessionHasNoErrors();
-        $this->actingAs($admin)->post("/sales/orders/{$order->id}/deliver")->assertSessionHasNoErrors();
+        if ($deliver) {
+            $this->actingAs($admin)->post("/sales/orders/{$order->id}/deliver")->assertSessionHasNoErrors();
+        }
 
         return [$company, $admin, $order];
     }
@@ -48,6 +50,20 @@ class ReceivablesTest extends TestCase
         $l = JournalLine::withoutGlobalScopes()->where('account_id', $id);
 
         return bcsub((string) $l->sum('debit'), (string) $l->sum('credit'), 2);
+    }
+
+    public function test_the_new_invoice_sheet_offers_only_goods_delivered_and_not_yet_invoiced(): void
+    {
+        [, $admin, $order] = $this->deliveredOrder([], '10', false);
+        // Approved but nothing delivered: there is nothing to bill yet.
+        $this->actingAs($admin)->get('/sales/invoices/create')->assertOk()->assertInertia(fn (AssertableInertia $p) => $p->component('sales/Invoice')->where('invoice', null)->has('orders', 0));
+
+        $this->actingAs($admin)->post("/sales/orders/{$order->id}/deliver")->assertSessionHasNoErrors();
+        $this->get("/sales/invoices/create?order={$order->id}")->assertInertia(fn (AssertableInertia $p) => $p
+            ->has('orders', 1)->where('orders.0.id', $order->id)->where('orders.0.lines.0.quantity', '10.0000')->where('order_id', (string) $order->id));
+
+        $this->post('/sales/invoices', ['sales_order_id' => $order->id, 'invoice_date' => '2026-03-12'])->assertSessionHasNoErrors();
+        $this->get('/sales/invoices/create')->assertInertia(fn (AssertableInertia $p) => $p->has('orders', 0));
     }
 
     public function test_invoice_post_pay_credit_and_deposit_flow_posts_the_right_journals(): void

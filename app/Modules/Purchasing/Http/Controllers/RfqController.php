@@ -48,11 +48,20 @@ class RfqController extends Controller
                     ]),
                 ];
             }),
-            'vendors' => Contact::where(['is_vendor' => true, 'is_active' => true])->orderBy('name')->get(['id', 'name']),
             'terms' => PaymentTerm::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+        ]);
+    }
+
+    /** A new RFQ opens as the same blank sheet a saved one shows; a shopping-list link can pre-fill the items. */
+    public function create(Request $request): Response
+    {
+        return Inertia::render('purchasing/Rfq', [
+            'rfq' => null,
+            'terms' => [],
+            'vendors' => Contact::where(['is_vendor' => true, 'is_active' => true])->orderBy('name')->get(['id', 'name']),
             'products' => Product::where(['is_active' => true, 'can_buy' => true])->orderBy('sku')->get(['id', 'sku', 'name']),
             'requisitions' => Requisition::where('status', Requisition::APPROVED)->orderByDesc('id')->get(['id', 'number', 'department']),
-            'today' => now($company->timezone)->toDateString(),
+            'today' => now($this->company()->timezone)->toDateString(),
             'prefill' => $this->prefill((string) $request->query('items', '')),
         ]);
     }

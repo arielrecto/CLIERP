@@ -10,6 +10,7 @@ use App\Modules\Foundation\Contracts\StockReservations;
 use App\Modules\Foundation\Contracts\TaxableTransactions;
 use App\Modules\Foundation\Http\Middleware\EnsureModuleEnabled;
 use App\Modules\Foundation\Listeners\LogAuthEvents;
+use App\Modules\Foundation\Services\Attachables;
 use App\Modules\Foundation\Services\CurrentCompany;
 use App\Modules\Foundation\Services\ModuleRegistry;
 use App\Modules\Foundation\Services\PermissionChecker;
@@ -50,6 +51,7 @@ class FoundationServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(ModuleRegistry::class);
+        $this->app->singleton(Attachables::class);
         $this->app->scoped(CurrentCompany::class);
         $this->app->scoped(PermissionChecker::class);
         // Stand-ins so a module that reads these works alone; the module that supplies them rebinds.

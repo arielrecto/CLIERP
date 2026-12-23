@@ -7,10 +7,12 @@ import NativeSelect from '@/components/foundation/NativeSelect.vue';
 import RecordField from '@/components/foundation/record/RecordField.vue';
 import RecordLine from '@/components/foundation/record/RecordLine.vue';
 import RecordSection from '@/components/foundation/record/RecordSection.vue';
+import RecordTotals from '@/components/foundation/record/RecordTotals.vue';
 import RecordSheet from '@/components/foundation/record/RecordSheet.vue';
 import StatusPill from '@/components/foundation/StatusPill.vue';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import LineEditor from '@/components/sales/LineEditor.vue';
 import { usePermissions } from '@/composables/usePermissions';
 import { formatMoney } from '@/lib/format';
 
@@ -19,19 +21,32 @@ type Quote = {
     id: number; number: string; customer: string | null; customer_id: number; date: string; valid_until: string; status: string; subtotal: string; tax: string; total: string; notes: string | null;
     lines: Line[]; order: { id: number; number: string } | null;
 };
-const props = defineProps<{ quotation: Quote; warehouses: { id: number; code: string; name: string; is_default: boolean }[] }>();
+const props = defineProps<{
+    quotation: Quote | null; warehouses: { id: number; code: string; name: string; is_default: boolean }[];
+    customers?: { id: number; name: string; type: string }[]; products?: { id: number; sku: string; name: string; list_price: string; unit: string | null }[]; today?: string; validUntil?: string;
+}>();
+const isNew = computed(() => props.quotation === null);
+const BLANK: Quote = { id: 0, number: '', customer: null, customer_id: 0, date: '', valid_until: props.validUntil ?? '', status: 'draft', subtotal: '0', tax: '0', total: '0', notes: null, lines: [], order: null };
 const { can } = usePermissions();
-const q = computed(() => props.quotation);
+const q = computed(() => props.quotation ?? BLANK);
 const money = (v: string | number) => formatMoney(Number(v));
 const qty = (v: string) => Number(v).toLocaleString('en-PH', { maximumFractionDigits: 4 });
-const canEdit = computed(() => q.value.status === 'draft' && can('sales.quotations.manage'));
-const tabs = [{ key: 'details', label: 'Details' }, { key: 'lines', label: 'Items' }];
+const canEdit = computed(() => (isNew.value || q.value.status === 'draft') && can('sales.quotations.manage'));
+const tabs = computed(() => isNew.value ? [] : [{ key: 'details', label: 'Details' }, { key: 'lines', label: 'Items' }]);
 const tab = ref('details');
 
-const fields = () => ({ valid_until: q.value.valid_until, notes: q.value.notes ?? '' });
+const fields = () => ({ valid_until: q.value.valid_until, notes: q.value.notes ?? '', contact_id: '', quote_date: props.today ?? '' });
 const form = useForm(fields());
-const save = () => form.transform((d) => ({ ...d, notes: d.notes || null })).put(`/sales/quotations/${q.value.id}`, { preserveScroll: true, onSuccess: () => form.defaults(fields()).reset() });
-const discard = () => { form.reset(); form.clearErrors(); };
+const newLines = ref([{ product_id: '', quantity: '', unit_price: '' }]);
+const subtotal = ref(0);
+const lineErrors = computed(() => Object.entries(form.errors).filter(([k]) => k.startsWith('lines')).map(([, m]) => m).join(' '));
+form.transform((d) => isNew.value
+    ? { ...d, notes: d.notes || null, lines: newLines.value.filter((l) => l.product_id && l.quantity).map((l) => ({ ...l, unit_price: l.unit_price || null })) }
+    : { valid_until: d.valid_until, notes: d.notes || null });
+const save = () => isNew.value
+    ? form.post('/sales/quotations')
+    : form.put(`/sales/quotations/${q.value.id}`, { preserveScroll: true, onSuccess: () => form.defaults(fields()).reset() });
+const discard = () => { if (isNew.value) { router.visit('/sales/quotations'); return; } form.reset(); form.clearErrors(); };
 const act = (a: string) => router.post(`/sales/quotations/${q.value.id}/${a}`, {}, { preserveScroll: true });
 
 const converting = ref(false);
@@ -40,16 +55,16 @@ const convert = () => router.post(`/sales/quotations/${q.value.id}/convert`, { w
 </script>
 
 <template>
-    <Head :title="q.number" />
+    <Head :title="isNew ? 'New quotation' : q.number" />
     <div class="p-4 md:p-6">
-        <RecordSheet v-model:tab="tab" :title="q.number" :initials="(q.customer ?? 'QU').slice(0, 2)" tone="pink" :tabs="tabs" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
-            <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/sales/quotations" class="underline">Quotations</Link> / {{ q.number }}</p></template>
-            <template #lines>
+        <RecordSheet v-model:tab="tab" :title="isNew ? 'New quotation' : q.number" tone="pink" :tabs="tabs" :creating="isNew" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
+            <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/sales/quotations" class="underline">Quotations</Link> / {{ isNew ? 'New' : q.number }}</p></template>
+            <template v-if="!isNew" #lines>
                 <RecordLine :icon="UserRound"><Link :href="`/contacts/${q.customer_id}`" class="underline">{{ q.customer }}</Link></RecordLine>
                 <RecordLine :icon="CalendarDays">{{ q.date }} · valid until {{ q.valid_until }}</RecordLine>
                 <RecordLine :icon="Wallet">{{ money(q.total) }} <span class="text-muted-foreground">incl. VAT</span></RecordLine>
             </template>
-            <template #status>
+            <template v-if="!isNew" #status>
                 <StatusPill :status="q.status" />
                 <div v-if="can('sales.quotations.manage')" class="flex flex-wrap justify-end gap-2">
                     <Button v-if="q.status === 'draft'" size="sm" data-testid="send-quotation" @click="act('send')">Mark as sent</Button>
@@ -59,10 +74,12 @@ const convert = () => router.post(`/sales/quotations/${q.value.id}/convert`, { w
                 </div>
             </template>
 
-            <template v-if="tab === 'details'">
+            <template v-if="isNew || tab === 'details'">
                 <RecordSection title="Quotation">
-                    <RecordField :model-value="q.customer ?? ''" label="Customer" readonly />
-                    <RecordField :model-value="q.date" label="Date" readonly />
+                    <RecordField v-if="isNew" v-model="form.contact_id" label="Customer" type="select" :options="[{ value: '', label: 'Choose a customer…' }, ...(customers ?? []).map((c) => ({ value: String(c.id), label: c.name }))]" :error="form.errors.contact_id" />
+                    <RecordField v-else :model-value="q.customer ?? ''" label="Customer" readonly />
+                    <RecordField v-if="isNew" v-model="form.quote_date" label="Date" type="date" :error="form.errors.quote_date" />
+                    <RecordField v-else :model-value="q.date" label="Date" readonly />
                     <RecordField v-model="form.valid_until" label="Valid until" type="date" :readonly="!canEdit" :error="form.errors.valid_until" />
                     <RecordField v-model="form.notes" label="Notes" :readonly="!canEdit" :error="form.errors.notes" />
                     <p v-if="!canEdit" class="text-sm text-muted-foreground">Only a draft quotation can be changed.</p>
@@ -70,10 +87,11 @@ const convert = () => router.post(`/sales/quotations/${q.value.id}/convert`, { w
                 <RecordSection v-if="q.order" title="Sales order">
                     <p class="text-sm">Became <Link :href="`/sales/orders/${q.order.id}`" class="underline" data-testid="order-link">{{ q.order.number }}</Link>.</p>
                 </RecordSection>
-                <RecordSection title="Amounts">
-                    <RecordField :model-value="money(q.subtotal)" label="Subtotal" readonly />
-                    <RecordField :model-value="money(q.tax)" label="VAT" readonly />
-                    <RecordField :model-value="money(q.total)" label="Total" readonly />
+                <RecordSection v-if="isNew" title="Items">
+                    <p class="text-sm text-muted-foreground">Leave a price blank to use the price rules. Type one to override them.</p>
+                    <LineEditor v-model="newLines" v-model:subtotal="subtotal" :products="products ?? []" :customer-id="form.contact_id" :error="lineErrors" />
+                    <RecordTotals :rows="[{ label: 'Subtotal before VAT', value: money(subtotal) }]" />
+                    <p class="text-right text-xs text-muted-foreground">VAT is added per item when the quotation is saved.</p>
                 </RecordSection>
             </template>
 
@@ -82,6 +100,7 @@ const convert = () => router.post(`/sales/quotations/${q.value.id}/convert`, { w
                     <thead class="text-left text-muted-foreground"><tr><th class="py-2 font-medium">Item</th><th class="py-2 text-right font-medium">Quantity</th><th class="py-2 text-right font-medium">Price</th><th class="py-2 text-right font-medium">Amount</th></tr></thead>
                     <tbody><tr v-for="(l, i) in q.lines" :key="i" class="border-t"><td class="py-2">{{ l.name }}<span v-if="l.rule" class="text-muted-foreground"> · {{ l.rule }}</span></td><td class="py-2 text-right tabular-nums">{{ qty(l.quantity) }} {{ l.unit }}<span v-if="Number(l.free) > 0"> + {{ qty(l.free) }} free</span></td><td class="py-2 text-right tabular-nums">{{ money(l.price) }}</td><td class="py-2 text-right tabular-nums">{{ money(l.amount) }}</td></tr></tbody>
                 </table></div>
+                <RecordTotals :rows="[{ label: 'Subtotal', value: money(q.subtotal) }, { label: 'VAT', value: money(q.tax) }, { label: 'Total', value: money(q.total) }]" />
             </RecordSection>
         </RecordSheet>
         <p v-if="$page.props.errors?.document" class="mt-3 text-sm text-destructive" role="alert" data-testid="doc-error">{{ $page.props.errors.document }}</p>

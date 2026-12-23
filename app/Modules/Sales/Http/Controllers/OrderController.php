@@ -40,7 +40,18 @@ class OrderController extends Controller
                 'status' => $o->status, 'warehouse' => $o->warehouse_id ? ($names[$o->warehouse_id] ?? null) : null, 'address' => $o->delivery_address, 'notes' => $o->notes, 'from_quote' => $o->quotation_id !== null, 'salesperson' => $o->salesperson_id,
                 'subtotal' => (string) $o->subtotal, 'tax' => (string) $o->tax_total, 'total' => (string) $o->total, 'lines' => SalesFormData::lines($o),
             ]),
-            ...$form, 'salespeople' => Salesperson::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'viaLogistics' => $this->deliveries->enabledFor($company),
+        ]);
+    }
+
+    /** A new order opens as the same blank sheet a saved order shows. */
+    public function create(): Response
+    {
+        $company = $this->company();
+
+        return Inertia::render('sales/SalesOrder', [
+            'order' => null,
+            ...$this->form->for($company), 'salespeople' => Salesperson::where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'viaLogistics' => $this->deliveries->enabledFor($company), 'today' => now($company->timezone)->toDateString(),
         ]);
     }

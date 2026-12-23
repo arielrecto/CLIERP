@@ -36,8 +36,19 @@ class QuotationController extends Controller
                 'status' => $q->status === Quotation::SENT && $q->valid_until->toDateString() < $today ? 'expired' : $q->status,
                 'subtotal' => (string) $q->subtotal, 'tax' => (string) $q->tax_total, 'total' => (string) $q->total, 'notes' => $q->notes, 'lines' => SalesFormData::lines($q),
             ]),
+            'warehouses' => $this->form->for($company)['warehouses'],
+        ]);
+    }
+
+    /** A new quotation opens as the same blank sheet a saved one shows. */
+    public function create(): Response
+    {
+        $company = $this->company();
+
+        return Inertia::render('sales/Quotation', [
+            'quotation' => null,
             ...$this->form->for($company),
-            'today' => $today, 'validUntil' => now($company->timezone)->addDays(30)->toDateString(),
+            'today' => now($company->timezone)->toDateString(), 'validUntil' => now($company->timezone)->addDays(30)->toDateString(),
         ]);
     }
 

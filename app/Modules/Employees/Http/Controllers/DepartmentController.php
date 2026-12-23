@@ -39,6 +39,16 @@ class DepartmentController extends Controller
         ]);
     }
 
+    /** A blank department on the same sheet; Save adds it. */
+    public function create(): Response
+    {
+        $this->company();
+
+        return Inertia::render('employees/Department', [
+            'department' => null, 'managers' => Employee::where('status', '!=', 'resigned')->orderBy('name')->get(['id', 'name'])->all(),
+        ]);
+    }
+
     public function show(Department $department): Response
     {
         $this->company();

@@ -28,6 +28,14 @@ class VehicleController extends Controller
         ]);
     }
 
+    /** A blank vehicle on the same sheet; Save adds it. */
+    public function create(): Response
+    {
+        $this->company();
+
+        return Inertia::render('logistics/Vehicle', ['vehicle' => null, 'statuses' => Vehicle::STATUSES]);
+    }
+
     public function show(Vehicle $vehicle): Response
     {
         return Inertia::render('logistics/Vehicle', [

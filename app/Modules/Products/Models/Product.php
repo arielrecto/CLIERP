@@ -3,6 +3,7 @@
 namespace App\Modules\Products\Models;
 
 use App\Modules\Foundation\Concerns\BelongsToCompany;
+use App\Modules\Foundation\Concerns\HasFiles;
 use App\Modules\Products\Services\UnitConverter;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -29,7 +30,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class Product extends Model
 {
-    use BelongsToCompany;
+    use BelongsToCompany, HasFiles;
 
     public const TYPES = ['goods', 'service', 'consumable', 'raw_material', 'packaging', 'internal_use'];
 

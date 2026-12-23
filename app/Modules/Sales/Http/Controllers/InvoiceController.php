@@ -33,9 +33,6 @@ class InvoiceController extends Controller
             ->when($status === 'unpaid', fn ($q) => $q->where('status', SalesInvoice::POSTED)->whereRaw('total - paid_amount - credited_amount > 0'))
             ->when(in_array($status, [SalesInvoice::DRAFT, SalesInvoice::POSTED], true), fn ($q) => $q->where('status', $status))
             ->orderByDesc('id')->paginate(15)->withQueryString();
-        $invoiceable = SalesOrder::with('lines.product')->whereIn('status', [SalesOrder::APPROVED, SalesOrder::PARTIALLY_DELIVERED, SalesOrder::DELIVERED])->get()
-            ->filter(fn (SalesOrder $o) => $o->lines->contains(fn ($l) => bccomp($this->invoices->invoiceable($l), '0', 4) > 0))
-            ->map(fn (SalesOrder $o) => ['id' => $o->id, 'number' => $o->number])->values()->all();
 
         return Inertia::render('sales/Invoices', [
             'filters' => ['status' => $status], 'statuses' => ['unpaid', SalesInvoice::DRAFT, SalesInvoice::POSTED],
@@ -45,7 +42,34 @@ class InvoiceController extends Controller
                 'credited' => (string) $i->credited_amount, 'balance' => $i->balance(), 'overdue' => $i->status === SalesInvoice::POSTED && bccomp($i->balance(), '0', 2) > 0 && $i->due_date->lt(now($company->timezone)->startOfDay()),
                 'lines' => $i->lines->map(fn ($l) => ['id' => $l->id, 'name' => $l->product->name ?? '', 'quantity' => (string) $l->quantity, 'credited' => (string) $l->credited_quantity, 'price' => (string) $l->unit_price, 'amount' => (string) $l->amount])->all(),
             ]),
-            'orders' => $invoiceable, 'today' => now($company->timezone)->toDateString(),
+            'today' => now($company->timezone)->toDateString(),
+        ]);
+    }
+
+    /**
+     * Invoicing an order opens the same sheet a saved invoice shows. Only orders with delivered goods not yet
+     * invoiced are offered, each with what the invoice would bill; ?order= picks one up front.
+     */
+    public function create(Request $request): Response
+    {
+        $company = $this->company();
+        $orders = [];
+        foreach (SalesOrder::with(['customer:id,name', 'lines.product'])->whereIn('status', [SalesOrder::APPROVED, SalesOrder::PARTIALLY_DELIVERED, SalesOrder::DELIVERED])->orderBy('number')->get() as $o) {
+            $lines = [];
+            foreach ($o->lines as $l) {
+                $qty = $this->invoices->invoiceable($l);
+                if (bccomp($qty, '0', 4) > 0) {
+                    $lines[] = ['name' => $l->product->name ?? '', 'sku' => $l->product->sku ?? '', 'quantity' => $qty, 'price' => (string) $l->unit_price, 'tax_rate' => (string) $l->tax_rate];
+                }
+            }
+            if ($lines !== []) {
+                $orders[] = ['id' => $o->id, 'number' => $o->number, 'customer' => $o->customer?->name, 'lines' => $lines];
+            }
+        }
+
+        return Inertia::render('sales/Invoice', [
+            'invoice' => null, 'orders' => $orders, 'order_id' => (string) $request->query('order', ''),
+            'today' => now($company->timezone)->toDateString(),
         ]);
     }
 

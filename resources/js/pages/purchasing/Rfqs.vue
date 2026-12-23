@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { Plus, Trash2 } from '@lucide/vue';
+import { Plus } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import FormField from '@/components/foundation/FormField.vue';
 import NativeSelect from '@/components/foundation/NativeSelect.vue';
@@ -18,27 +18,10 @@ import type { Paginated } from '@/types';
 type Quote = { id: number; vendor: string | null; status: string; lead_time_days: number | null; tax_rate: string; payment_term_id: number | null; notes: string | null; total: string | null; lowest: boolean; prices: Record<string, string> };
 type Rfq = { id: number; number: string; status: string; reply_by: string; notes: string | null; requisition_id: number | null; purchase_order_id: number | null; lines: { id: number; sku: string | null; name: string | null; quantity: string }[]; quotations: Quote[] };
 const props = defineProps<{
-    rfqs: Paginated<Rfq>; vendors: { id: number; name: string }[]; terms: { id: number; name: string }[]; products: { id: number; sku: string; name: string }[];
-    requisitions: { id: number; number: string; department: string }[]; today: string; prefill: { product_id: number; quantity: string }[];
+    rfqs: Paginated<Rfq>; terms: { id: number; name: string }[];
 }>();
 const { can } = usePermissions();
 const manage = computed(() => can('purchasing.rfqs.manage'));
-
-const open = ref(false);
-const blank = () => ({ product_id: '', quantity: '' });
-const form = useForm({ requisition_id: '', reply_by: '', notes: '', vendor_ids: [] as number[], lines: [blank()] });
-const fromRequisition = computed(() => !!form.requisition_id);
-const lineErrors = computed(() => Object.entries(form.errors).filter(([k]) => k.startsWith('lines') || k === 'vendor_ids').map(([, m]) => m));
-function openForm() { form.reset(); form.clearErrors(); form.lines = [blank()]; form.vendor_ids = []; open.value = true; }
-function create() {
-    form.transform((d) => ({ ...d, requisition_id: d.requisition_id || null, notes: d.notes || null, lines: d.requisition_id ? [] : d.lines })).post('/purchasing/rfqs', { preserveScroll: true, onSuccess: () => (open.value = false) });
-}
-if (props.prefill.length) {
-    // Arrived from Inventory's replenishment list with items to quote.
-    form.lines = props.prefill.map((l) => ({ product_id: String(l.product_id), quantity: l.quantity }));
-    open.value = true;
-}
-const invite = (id: number, on: boolean) => (form.vendor_ids = on ? [...form.vendor_ids, id] : form.vendor_ids.filter((v) => v !== id));
 
 const quoting = ref<{ rfq: Rfq; quote: Quote } | null>(null);
 const qForm = useForm({ lead_time_days: '', payment_term_id: '', tax_rate: '12', notes: '', prices: {} as Record<string, string> });
@@ -59,7 +42,7 @@ const closeRfq = (r: Rfq) => router.post(`/purchasing/rfqs/${r.id}/close`, {}, {
     <Head title="RFQs and quotations" />
     <div class="flex flex-col gap-6 p-4 md:p-6">
         <PageHeader title="RFQs and vendor quotations" description="Ask several vendors for a price, record what each one offers, compare them side by side, and award the best to a draft purchase order. Lowest price is not always the pick: lead time and VAT count too.">
-            <Button v-if="manage" data-testid="new-rfq" @click="openForm"><Plus /> New RFQ</Button>
+            <Button v-if="manage" as-child><Link href="/purchasing/rfqs/create" data-testid="new-rfq"><Plus /> New RFQ</Link></Button>
         </PageHeader>
 
         <SectionCard v-for="r in rfqs.data" :key="r.id" :title="r.number" :subtitle="`Reply by ${r.reply_by}`">
@@ -90,31 +73,6 @@ const closeRfq = (r: Rfq) => router.post(`/purchasing/rfqs/${r.id}/close`, {}, {
         </SectionCard>
         <p v-if="!rfqs.data.length" class="rounded-2xl border bg-card p-6 text-center text-sm text-muted-foreground">No requests for quotation yet.</p>
         <Pagination :page="rfqs" />
-
-        <Dialog v-model:open="open">
-            <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-                <DialogHeader><DialogTitle>New request for quotation</DialogTitle><DialogDescription>Quote an approved requisition, or list the items yourself.</DialogDescription></DialogHeader>
-                <form class="grid gap-4" @submit.prevent="create">
-                    <div class="grid gap-4 sm:grid-cols-2">
-                        <FormField label="From requisition" for="rfq-pr" :error="form.errors.requisition_id"><NativeSelect id="rfq-pr" v-model="form.requisition_id" :options="[{ value: '', label: 'None, list items below' }, ...requisitions.map((p) => ({ value: String(p.id), label: `${p.number} · ${p.department}` }))]" /></FormField>
-                        <FormField label="Reply by" for="rfq-by" :error="form.errors.reply_by"><Input id="rfq-by" v-model="form.reply_by" type="date" :min="today" required /></FormField>
-                    </div>
-                    <div v-if="!fromRequisition" class="grid gap-2">
-                        <div v-for="(l, i) in form.lines" :key="i" class="grid grid-cols-[1fr_7rem_auto] items-center gap-2">
-                            <NativeSelect v-model="l.product_id" :aria-label="`Item ${i + 1}`" :options="[{ value: '', label: 'Item…' }, ...products.map((p) => ({ value: String(p.id), label: `${p.sku} · ${p.name}` }))]" />
-                            <Input v-model="l.quantity" type="number" min="0" step="0.0001" placeholder="Qty" :aria-label="`Quantity ${i + 1}`" />
-                            <Button type="button" variant="ghost" size="icon" :disabled="form.lines.length <= 1" :aria-label="`Remove line ${i + 1}`" @click="form.lines.splice(i, 1)"><Trash2 /></Button>
-                        </div>
-                        <Button type="button" variant="outline" size="sm" class="w-fit" @click="form.lines.push(blank())"><Plus /> Add item</Button>
-                    </div>
-                    <fieldset class="grid gap-1.5"><legend class="mb-1 text-sm font-medium">Invite vendors</legend>
-                        <label v-for="v in vendors" :key="v.id" class="flex items-center gap-2 text-sm"><input type="checkbox" :checked="form.vendor_ids.includes(v.id)" :data-testid="`invite-${v.name}`" @change="invite(v.id, ($event.target as HTMLInputElement).checked)"> {{ v.name }}</label>
-                    </fieldset>
-                    <p v-for="(m, k) in lineErrors" :key="k" class="text-sm text-red-600" role="alert">{{ m }}</p>
-                    <DialogFooter><Button type="button" variant="outline" @click="open = false">Cancel</Button><Button type="submit" :disabled="form.processing" data-testid="save-rfq">Send RFQ</Button></DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
 
         <Dialog :open="!!quoting" @update:open="(v) => !v && (quoting = null)">
             <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-lg">

@@ -29,7 +29,7 @@ const filter = () => router.get('/inventory/replenishment', { warehouse: wh.valu
 // The shopping list is handed to Purchasing by link, so Inventory never depends on that module.
 const picked = reactive(new Set<number>());
 const toggle = (r: Row) => (picked.has(r.id) ? picked.delete(r.id) : picked.add(r.id));
-const sourcingUrl = computed(() => `/purchasing/rfqs?items=${props.rows.filter((r) => picked.has(r.id) && Number(r.suggested) > 0).map((r) => `${r.product_id}:${Number(r.suggested)}`).join(',')}`);
+const sourcingUrl = computed(() => `/purchasing/rfqs/create?items=${props.rows.filter((r) => picked.has(r.id) && Number(r.suggested) > 0).map((r) => `${r.product_id}:${Number(r.suggested)}`).join(',')}`);
 
 const open = ref(false);
 const form = useForm({ product_id: '', warehouse_id: '', min_level: '', max_level: '' });

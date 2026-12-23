@@ -23,15 +23,15 @@ const shown = computed(() => {
     if (props.type === 'select') return props.options.find((o) => String(o.value) === String(model.value ?? ''))?.label ?? '';
     return model.value == null ? '' : String(model.value);
 });
-const line = 'w-full rounded-none border-0 border-b bg-transparent px-0 py-1 text-base outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-primary';
+const line = 'w-full rounded-none border-0 border-b bg-transparent px-0 py-0.5 text-sm outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-primary';
 const edge = computed(() => (props.error ? 'border-destructive' : 'border-transparent hover:border-input'));
 </script>
 
 <template>
-    <div class="grid gap-x-6 gap-y-0.5 py-2.5 sm:grid-cols-[minmax(130px,38%)_1fr] sm:items-baseline">
-        <label :for="id" class="text-base font-semibold">{{ label }}<span v-if="hint" class="ml-1 cursor-help text-primary" :title="hint">?</span></label>
+    <div class="grid gap-x-6 gap-y-0.5 py-1.5 sm:grid-cols-[minmax(120px,30%)_1fr] sm:items-start">
+        <label :for="id" class="text-sm leading-6 text-muted-foreground">{{ label }}<span v-if="hint" class="ml-1 cursor-help text-primary" :title="hint">?</span></label>
         <div class="min-w-0">
-            <span v-if="readonly && type !== 'checkbox'" class="block py-1 text-base" :data-testid="testid">{{ shown || '—' }}</span>
+            <span v-if="readonly && type !== 'checkbox'" class="block py-0.5 text-sm" :data-testid="testid">{{ shown || '—' }}</span>
             <input v-else-if="type === 'checkbox'" :id="id" v-model="model as boolean" type="checkbox" :disabled="readonly" class="size-4 accent-primary" :data-testid="testid">
             <select v-else-if="type === 'select'" :id="id" v-model="model as string" :class="[line, edge, 'cursor-pointer -ml-1']" :data-testid="testid">
                 <option v-for="o in options" :key="o.value" :value="o.value" class="bg-card text-foreground">{{ o.label }}</option>

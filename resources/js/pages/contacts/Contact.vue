@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { Building2, Mail, Phone, Tag, User } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import RecordField from '@/components/foundation/record/RecordField.vue';
@@ -13,12 +13,15 @@ import { label } from '@/lib/format';
 type Address = { type: string; line1: string; city: string | null; province: string | null; postal_code: string | null };
 type Option = { id: number; name: string };
 const props = defineProps<{
-    contact: Record<string, any> & { addresses: Address[]; people: { id: number; name: string; email: string | null; phone: string | null }[]; employee: { id: number; code: string; name: string } | null };
+    contact: (Record<string, any> & { addresses: Address[]; people: { id: number; name: string; email: string | null; phone: string | null }[]; image: { id: number; url: string } | null; employee: { id: number; code: string; name: string } | null }) | null;
     terms: Option[]; methods: Option[]; parents: Option[]; addressTypes: string[];
 }>();
 const { can } = usePermissions();
-const c = computed(() => props.contact);
-const canEdit = computed(() => can('contacts.contacts.configure'));
+// No contact yet means the blank sheet: Save creates it.
+const isNew = computed(() => props.contact === null);
+const BLANK = { id: 0, name: '', kind: 'company', parent_id: null, parent: null, email: null, phone: null, tin: null, withholding_atc: null, is_customer: false, is_vendor: false, is_member: false, is_active: true, payment_term_id: null, payment_method_id: null, credit_limit: 0, addresses: [], people: [], employee: null, address_inherited: false, image: null };
+const c = computed(() => props.contact ?? BLANK);
+const canEdit = computed(() => can(isNew.value ? 'contacts.contacts.create' : 'contacts.contacts.configure'));
 
 const tabs = [{ key: 'details', label: 'Contacts & addresses' }, { key: 'sales', label: 'Sales & purchase' }, { key: 'accounting', label: 'Accounting' }];
 const tab = ref('details');
@@ -38,21 +41,22 @@ const fields = () => {
     };
 };
 const form = useForm(fields());
-const save = () => form.transform((d) => ({
+form.transform((d) => ({
     ...d, parent_id: d.parent_id || null, email: d.email || null, phone: d.phone || null, tin: d.tin || null, withholding_atc: d.withholding_atc || null,
     payment_term_id: d.payment_term_id || null, payment_method_id: d.payment_method_id || null, credit_limit: d.credit_limit || 0,
     addresses: Object.entries(d.addresses).filter(([, a]) => a.line1.trim() !== '').map(([type, a]) => ({ type, line1: a.line1, city: a.city || null, province: a.province || null, postal_code: a.postal_code || null })),
-})).put(`/contacts/${c.value.id}`, { preserveScroll: true, onSuccess: () => form.defaults(fields()).reset() });
-const discard = () => { form.reset(); form.clearErrors(); };
+}));
+const save = () => (isNew.value ? form.post('/contacts') : form.put(`/contacts/${c.value.id}`, { preserveScroll: true, onSuccess: () => form.defaults(fields()).reset() }));
+const discard = () => { if (isNew.value) { router.visit('/contacts'); return; } form.reset(); form.clearErrors(); };
 const roles = computed(() => [c.value.is_customer && 'Customer', c.value.is_vendor && 'Vendor', c.value.is_member && 'Member', c.value.employee && 'Employee'].filter(Boolean).join(', ') || 'Contact');
-const initials = computed(() => c.value.name.split(/[ ,.]+/).filter(Boolean).slice(0, 2).map((w: string) => w[0]).join('').toUpperCase());
+const initials = computed(() => c.value.name.split(/[ ,.]+/).filter(Boolean).slice(0, 2).map((w: string) => w[0]).join('').toUpperCase() || '+');
 </script>
 
 <template>
-    <Head :title="c.name" />
+    <Head :title="isNew ? 'New contact' : c.name" />
     <div class="p-4 md:p-6">
-        <RecordSheet v-model:tab="tab" v-model:title="form.name" :editable="canEdit" :title-error="form.errors.name" :initials="initials" :round="c.kind === 'person'" tone="sage" :tabs="tabs" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
-            <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/contacts" class="underline">Contacts</Link><template v-if="c.parent"> / <Link :href="`/contacts/${c.parent_id}`" class="underline">{{ c.parent }}</Link></template> / {{ c.name }}</p></template>
+        <RecordSheet v-model:tab="tab" v-model:title="form.name" :editable="canEdit" :title-error="form.errors.name" :initials="initials" :image="c.image ?? null" :file-owner="isNew ? null : { type: 'contact', id: c.id }" :round="c.kind === 'person'" tone="sage" :tabs="tabs" :dirty="form.isDirty" :creating="isNew" title-placeholder="Contact name" :processing="form.processing" @save="save" @discard="discard">
+            <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/contacts" class="underline">Contacts</Link><template v-if="c.parent"> / <Link :href="`/contacts/${c.parent_id}`" class="underline">{{ c.parent }}</Link></template> / {{ isNew ? 'New contact' : c.name }}</p></template>
             <template #lines>
                 <RecordLine :icon="c.kind === 'company' ? Building2 : User">{{ label(c.kind) }}<template v-if="c.parent"> · {{ c.parent }}</template></RecordLine>
                 <RecordLine v-if="c.email" :icon="Mail">{{ c.email }}</RecordLine>
@@ -60,7 +64,7 @@ const initials = computed(() => c.value.name.split(/[ ,.]+/).filter(Boolean).sli
                 <RecordLine :icon="Tag">{{ roles }}</RecordLine>
             </template>
             <template #status>
-                <StatusPill :status="c.is_active ? 'active' : 'inactive'" />
+                <StatusPill v-if="!isNew" :status="c.is_active ? 'active' : 'inactive'" />
                 <Link v-if="c.employee" :href="`/employees/${c.employee.id}`" class="text-sm underline" data-testid="employee-link">Employee {{ c.employee.code }}</Link>
             </template>
 
@@ -82,7 +86,7 @@ const initials = computed(() => c.value.name.split(/[ ,.]+/).filter(Boolean).sli
                     </div>
                     <p v-if="c.address_inherited" class="mt-2 text-xs text-muted-foreground">Shows the company address until you add one here.</p>
                 </RecordSection>
-                <RecordSection v-if="c.people.length" :title="`People at ${c.name}`">
+                <RecordSection v-if="!isNew && c.people.length" :title="`People at ${c.name}`">
                     <ul class="grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-3"><li v-for="p in c.people" :key="p.id"><Link :href="`/contacts/${p.id}`" class="block rounded-xl border px-4 py-2 hover:bg-accent/40"><b>{{ p.name }}</b><small class="block text-muted-foreground">{{ p.email ?? p.phone ?? '—' }}</small></Link></li></ul>
                 </RecordSection>
             </template>

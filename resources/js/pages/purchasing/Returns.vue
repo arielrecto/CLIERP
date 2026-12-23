@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { Undo2 } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { Head, Link, router } from '@inertiajs/vue3';
+import { Plus, Undo2 } from '@lucide/vue';
+import { ref } from 'vue';
 import FormField from '@/components/foundation/FormField.vue';
-import NativeSelect from '@/components/foundation/NativeSelect.vue';
 import PageHeader from '@/components/foundation/PageHeader.vue';
 import Pagination from '@/components/foundation/Pagination.vue';
 import SectionCard from '@/components/foundation/SectionCard.vue';
@@ -17,20 +16,10 @@ import type { Paginated } from '@/types';
 
 type Ret = { id: number; number: string; vendor: string | null; order: string; date: string; reason: string; status: string; amount: string; vat: string; debit_memo: string | null; warehouse: string | null; decision_note: string | null; lines: { sku: string | null; name: string | null; quantity: string }[] };
 type Returnable = { id: number; number: string; vendor: string | null; lines: { id: number; sku: string | null; name: string | null; accepted: string }[] };
-const props = defineProps<{ returns: Paginated<Ret>; returnable: Returnable[]; warehouses: { id: number; code: string; name: string; is_default: boolean }[] | null; today: string }>();
+const props = defineProps<{ returns: Paginated<Ret>; returnable: Returnable[] }>();
 const { can } = usePermissions();
 const num = (v: string) => Number(v).toLocaleString('en-PH', { maximumFractionDigits: 4 });
 
-const target = ref<Returnable | null>(null);
-const form = useForm({ date: props.today, reason: '', warehouse_id: '', lines: [] as { line_id: number; quantity: string }[] });
-function start(po: Returnable) {
-    form.reset(); form.clearErrors(); form.date = props.today;
-    form.warehouse_id = String(props.warehouses?.find((w) => w.is_default)?.id ?? props.warehouses?.[0]?.id ?? '');
-    form.lines = po.lines.map((l) => ({ line_id: l.id, quantity: '' }));
-    target.value = po;
-}
-const submit = () => target.value && form.transform((d) => ({ ...d, warehouse_id: d.warehouse_id || null })).post(`/purchasing/orders/${target.value.id}/returns`, { preserveScroll: true, onSuccess: () => (target.value = null) });
-const lineErrors = computed(() => Object.entries(form.errors).filter(([k]) => k.startsWith('lines')).map(([, m]) => m));
 const approve = (r: Ret) => router.post(`/purchasing/returns/${r.id}/approve`, {}, { preserveScroll: true });
 const rejecting = ref<Ret | null>(null);
 const note = ref('');
@@ -40,13 +29,15 @@ function reject() { if (rejecting.value && note.value) { router.post(`/purchasin
 <template>
     <Head title="Vendor returns" />
     <div class="flex flex-col gap-6 p-4 md:p-6">
-        <PageHeader title="Vendor returns" description="Send accepted goods back. Approval takes them out of stock at cost, reverses what was already invoiced with a debit memo, and puts the quantity back on backorder." />
+        <PageHeader title="Vendor returns" description="Send accepted goods back. Approval takes them out of stock at cost, reverses what was already invoiced with a debit memo, and puts the quantity back on backorder.">
+            <Button v-if="can('purchasing.returns.create')" as-child><Link href="/purchasing/returns/create" data-testid="new-return"><Plus /> New return</Link></Button>
+        </PageHeader>
 
         <SectionCard v-if="can('purchasing.returns.create')" title="Orders with goods received" subtitle="Choose one to start a return">
             <ul class="grid gap-2">
                 <li v-for="po in returnable" :key="po.id" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3" :data-testid="`returnable-${po.number}`">
                     <div><span class="font-mono">{{ po.number }}</span> · {{ po.vendor }}<span class="block text-sm text-muted-foreground">{{ po.lines.map((l) => `${l.sku} × ${num(l.accepted)}`).join(', ') }}</span></div>
-                    <Button size="sm" variant="outline" :data-testid="`return-${po.number}`" @click="start(po)"><Undo2 /> Return goods</Button>
+                    <Button size="sm" variant="outline" as-child><Link :href="`/purchasing/returns/create?order=${po.id}`" :data-testid="`return-${po.number}`"><Undo2 /> Return goods</Link></Button>
                 </li>
                 <li v-if="!returnable.length" class="text-sm text-muted-foreground">Nothing received yet, so there is nothing to return.</li>
             </ul>
@@ -71,22 +62,6 @@ function reject() { if (rejecting.value && note.value) { router.post(`/purchasin
             </div>
         </SectionCard>
         <Pagination :page="returns" />
-
-        <Dialog :open="!!target" @update:open="(v) => !v && (target = null)">
-            <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-                <DialogHeader><DialogTitle>Return goods on {{ target?.number }}</DialogTitle><DialogDescription>Enter a quantity only on the lines going back. It cannot be more than what was accepted.</DialogDescription></DialogHeader>
-                <form v-if="target" class="grid gap-4" @submit.prevent="submit">
-                    <div class="grid gap-4 sm:grid-cols-2">
-                        <FormField label="Date" for="rt-date" :error="form.errors.date"><Input id="rt-date" v-model="form.date" type="date" required /></FormField>
-                        <FormField v-if="warehouses" label="Leaving from" for="rt-wh" :error="form.errors.warehouse_id"><NativeSelect id="rt-wh" v-model="form.warehouse_id" :options="warehouses.map((w) => ({ value: String(w.id), label: `${w.code} · ${w.name}` }))" /></FormField>
-                    </div>
-                    <FormField v-for="(l, i) in target.lines" :key="l.id" :label="`${l.name} (accepted ${num(l.accepted)})`" :for="`rt-q-${l.id}`"><Input :id="`rt-q-${l.id}`" v-model="form.lines[i].quantity" type="number" min="0" step="0.0001" placeholder="0" /></FormField>
-                    <FormField label="Reason" for="rt-reason" :error="form.errors.reason"><Input id="rt-reason" v-model="form.reason" required /></FormField>
-                    <p v-for="(m, k) in lineErrors" :key="k" class="text-sm text-red-600" role="alert">{{ m }}</p>
-                    <DialogFooter><Button type="button" variant="outline" @click="target = null">Cancel</Button><Button type="submit" :disabled="form.processing" data-testid="save-return">Request return</Button></DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
 
         <Dialog :open="!!rejecting" @update:open="(v) => !v && (rejecting = null)">
             <DialogContent class="sm:max-w-md">

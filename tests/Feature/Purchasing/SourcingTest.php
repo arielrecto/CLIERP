@@ -195,8 +195,8 @@ class SourcingTest extends TestCase
     {
         [, $admin, $product] = $this->setUpCompany();
 
-        $this->actingAs($admin)->get("/purchasing/rfqs?items={$product->id}:170,9999:5,abc:1,{$product->id}x:2")->assertInertia(fn (Assert $p) => $p
-            ->component('purchasing/Rfqs')->has('prefill', 1)->where('prefill.0.product_id', $product->id)->where('prefill.0.quantity', '170'));
-        $this->actingAs($admin)->get('/purchasing/rfqs')->assertInertia(fn (Assert $p) => $p->has('prefill', 0));
+        $this->actingAs($admin)->get("/purchasing/rfqs/create?items={$product->id}:170,9999:5,abc:1,{$product->id}x:2")->assertInertia(fn (Assert $p) => $p
+            ->component('purchasing/Rfq')->has('prefill', 1)->where('prefill.0.product_id', $product->id)->where('prefill.0.quantity', '170'));
+        $this->actingAs($admin)->get('/purchasing/rfqs/create')->assertInertia(fn (Assert $p) => $p->has('prefill', 0));
     }
 }

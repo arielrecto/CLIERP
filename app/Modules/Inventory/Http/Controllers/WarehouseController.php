@@ -34,6 +34,14 @@ class WarehouseController extends Controller
         ]);
     }
 
+    /** A blank warehouse on the same sheet; Save creates it. */
+    public function create(): Response
+    {
+        $this->company();
+
+        return Inertia::render('inventory/Warehouse', ['warehouse' => null]);
+    }
+
     public function show(Warehouse $warehouse): Response
     {
         $this->company();

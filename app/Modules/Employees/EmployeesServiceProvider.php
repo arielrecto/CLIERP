@@ -3,10 +3,12 @@
 namespace App\Modules\Employees;
 
 use App\Models\User;
+use App\Modules\Employees\Models\Employee;
 use App\Modules\Employees\Services\DashboardWidgets;
 use App\Modules\Employees\Services\EmployeeRegistry;
 use App\Modules\Foundation\Contracts\EmployeeDirectory;
 use App\Modules\Foundation\Models\Company;
+use App\Modules\Foundation\Services\Attachables;
 use App\Modules\Foundation\Services\ModuleRegistry;
 use App\Modules\Foundation\Support\ModuleDefinition;
 use Illuminate\Support\ServiceProvider;
@@ -22,6 +24,7 @@ class EmployeesServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->loadMigrationsFrom(__DIR__.'/Database/migrations');
+        $this->app->make(Attachables::class)->register('employee', Employee::class, 'employees.employees.view', 'employees.employees.manage');
         $this->loadRoutesFrom(__DIR__.'/routes/web.php');
 
         $this->app->make(ModuleRegistry::class)->register(new ModuleDefinition(

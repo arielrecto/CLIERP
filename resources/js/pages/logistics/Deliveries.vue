@@ -24,22 +24,12 @@ const props = defineProps<{
     deliveries: Paginated<Delivery>;
     warehouses: { id: number; code: string; name: string; is_default: boolean }[];
     vehicles: { id: number; plate: string; description: string; driver: string | null; status: string }[];
-    products: { id: number; sku: string; name: string }[];
-    today: string;
 }>();
 const { can } = usePermissions();
 const statuses = ['draft', 'ready', 'loading', 'in_transit', 'delivered', 'failed', 'cancelled'];
 const status = ref(props.filters.status);
 const pick = () => router.get('/logistics/deliveries', status.value ? { status: status.value } : {}, { preserveState: true, replace: true });
 const qty = (v: string) => Number(v).toLocaleString('en-PH', { maximumFractionDigits: 4 });
-
-const createOpen = ref(false);
-const form = useForm({
-    customer_name: '', address: '', phone: '', reference: '', warehouse_id: String(props.warehouses.find((w) => w.is_default)?.id ?? props.warehouses[0]?.id ?? ''),
-    scheduled_for: props.today, scheduled_time: '', weight_kg: '', notes: '', lines: [{ product_id: '', quantity: '' }],
-});
-const create = () => form.transform((d) => ({ ...d, phone: d.phone || null, reference: d.reference || null, scheduled_time: d.scheduled_time || null, weight_kg: d.weight_kg || null, notes: d.notes || null, lines: d.lines.filter((l) => l.product_id && l.quantity) }))
-    .post('/logistics/deliveries', { preserveScroll: true, onSuccess: () => { createOpen.value = false; form.reset(); } });
 
 const post = (d: Delivery, action: string) => router.post(`/logistics/deliveries/${d.id}/${action}`, {}, { preserveScroll: true });
 
@@ -58,7 +48,7 @@ const saveFail = () => failing.value && fail.post(`/logistics/deliveries/${faili
     <Head title="Deliveries" />
     <div class="flex flex-col gap-6 p-4 md:p-6">
         <PageHeader title="Deliveries" description="Delivery receipts from draft to the customer's door. Making one ready sets the stock aside; stock leaves the warehouse only when it is delivered.">
-            <Button v-if="can('logistics.deliveries.create')" data-testid="new-delivery" @click="createOpen = true"><Plus /> New delivery</Button>
+            <Button v-if="can('logistics.deliveries.create')" as-child><Link href="/logistics/deliveries/create" data-testid="new-delivery"><Plus /> New delivery</Link></Button>
         </PageHeader>
         <NativeSelect v-model="status" aria-label="Status" class="w-52" :options="[{ value: '', label: 'All statuses' }, ...statuses.map((s) => ({ value: s, label: label(s) }))]" @update:model-value="pick" />
 
@@ -88,40 +78,6 @@ const saveFail = () => failing.value && fail.post(`/logistics/deliveries/${faili
         </div>
         <Pagination :page="deliveries" />
         <p v-if="$page.props.errors?.delivery" class="text-sm text-destructive" role="alert" data-testid="delivery-error">{{ $page.props.errors.delivery }}</p>
-
-        <Dialog v-model:open="createOpen">
-            <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-                <DialogHeader><DialogTitle>New delivery</DialogTitle><DialogDescription>Who gets what, from which warehouse, and when. Quantities are in each item's base unit.</DialogDescription></DialogHeader>
-                <form class="grid gap-4" @submit.prevent="create">
-                    <div class="grid gap-4 sm:grid-cols-2">
-                        <FormField label="Customer" for="d-cust" :error="form.errors.customer_name"><Input id="d-cust" v-model="form.customer_name" required /></FormField>
-                        <FormField label="Phone" for="d-phone"><Input id="d-phone" v-model="form.phone" /></FormField>
-                    </div>
-                    <FormField label="Delivery address" for="d-addr" :error="form.errors.address"><Input id="d-addr" v-model="form.address" required /></FormField>
-                    <div class="grid gap-4 sm:grid-cols-3">
-                        <FormField label="From warehouse" for="d-wh" :error="form.errors.warehouse_id"><NativeSelect id="d-wh" v-model="form.warehouse_id" :options="warehouses.map((w) => ({ value: String(w.id), label: `${w.code} · ${w.name}` }))" /></FormField>
-                        <FormField label="Date" for="d-date" :error="form.errors.scheduled_for"><Input id="d-date" v-model="form.scheduled_for" type="date" required /></FormField>
-                        <FormField label="Time" for="d-time"><Input id="d-time" v-model="form.scheduled_time" type="time" /></FormField>
-                    </div>
-                    <div class="grid gap-4 sm:grid-cols-2">
-                        <FormField label="Order reference" for="d-ref"><Input id="d-ref" v-model="form.reference" placeholder="Sales order no." /></FormField>
-                        <FormField label="Load weight (kg)" for="d-w" :error="form.errors.weight_kg"><Input id="d-w" v-model="form.weight_kg" type="number" min="0" step="0.01" /></FormField>
-                    </div>
-                    <fieldset class="grid gap-2">
-                        <legend class="mb-1 text-sm font-medium">Items</legend>
-                        <div v-for="(l, i) in form.lines" :key="i" class="grid grid-cols-[1fr_8rem_auto] gap-2">
-                            <NativeSelect v-model="l.product_id" :aria-label="`Item ${i + 1}`" :options="[{ value: '', label: 'Choose an item…' }, ...products.map((p) => ({ value: String(p.id), label: `${p.sku} · ${p.name}` }))]" />
-                            <Input v-model="l.quantity" type="number" min="0" step="0.0001" placeholder="Qty" :aria-label="`Quantity ${i + 1}`" />
-                            <Button type="button" variant="ghost" size="icon" aria-label="Remove item" :disabled="form.lines.length === 1" @click="form.lines.splice(i, 1)"><Trash2 /></Button>
-                        </div>
-                        <p v-if="form.errors.lines" class="text-sm text-destructive">{{ form.errors.lines }}</p>
-                        <Button type="button" variant="outline" size="sm" class="justify-self-start" @click="form.lines.push({ product_id: '', quantity: '' })"><Plus /> Add item</Button>
-                    </fieldset>
-                    <FormField label="Notes" for="d-notes"><Input id="d-notes" v-model="form.notes" /></FormField>
-                    <DialogFooter><Button type="button" variant="outline" @click="createOpen = false">Cancel</Button><Button type="submit" :disabled="form.processing" data-testid="save-delivery">Create delivery</Button></DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
 
         <Dialog :open="schedOpen !== null" @update:open="(v) => !v && (schedOpen = null)">
             <DialogContent class="sm:max-w-md">

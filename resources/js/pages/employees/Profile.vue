@@ -17,18 +17,25 @@ import { formatMoney, label } from '@/lib/format';
 type Entry = { id: number; kind: string; title: string; organization: string | null; period: string | null; detail: string | null; level: number | null };
 type Option = { id: number; name: string };
 const props = defineProps<{
-    employee: Record<string, any>;
+    employee: Record<string, any> | null;
+    canSeePay?: boolean;
     entries: Entry[];
     contributions: { sss: string; philhealth: string; pagibig: string } | null;
     options: { contacts: Option[]; contacts_enabled: boolean; departments: Option[]; managers: Option[]; users: Option[]; types: string[]; statuses: string[]; civil: string[] };
     entryKinds: string[];
 }>();
 const { can } = usePermissions();
-const e = computed(() => props.employee);
+// No employee yet means the blank sheet: Save hires them.
+const isNew = computed(() => props.employee === null);
+const BLANK = {
+    id: 0, code: null, name: '', department_id: null, department: null, job_title: null, employment_type: 'regular', status: 'active', manager_id: null, manager: null, hired_on: new Date().toISOString().slice(0, 10),
+    separated_on: null, work_location: null, email: null, phone: null, tags: [] as string[], user_id: null, contact_id: null, can_see_pay: props.canSeePay ?? false, image: null,
+};
+const e = computed<Record<string, any>>(() => props.employee ?? BLANK);
 const canEdit = computed(() => can('employees.employees.manage'));
 const canEditPay = computed(() => can('employees.payroll.manage'));
 
-const tabs = computed(() => [['work', 'Work information'], ['resume', 'Resume'], ['skills', 'Skills'], ['certifications', 'Certifications'], ['personal', 'Personal'], ...(e.value.can_see_pay ? [['payroll', 'Payroll']] : [])].map(([key, l]) => ({ key, label: l })));
+const tabs = computed(() => [['work', 'Work information'], ['resume', 'Resume'], ['skills', 'Skills'], ['certifications', 'Certifications'], ['personal', 'Personal'], ...(e.value.can_see_pay ? [['payroll', 'Payroll']] : [])].filter(([key]) => !isNew.value || ['work', 'personal', 'payroll'].includes(key)).map(([key, l]) => ({ key, label: l })));
 const tab = ref('work');
 const of = (...kinds: string[]) => props.entries.filter((x) => kinds.includes(x.kind));
 const level = (n: number | null) => ((n ?? 0) >= 90 ? 'Expert' : (n ?? 0) >= 75 ? 'Advanced' : (n ?? 0) >= 60 ? 'Intermediate' : 'Beginner');
@@ -47,14 +54,15 @@ const fields = () => {
     };
 };
 const form = useForm(fields());
-const save = () => form.transform((d) => {
+form.transform((d) => {
     const out: Record<string, any> = {};
     for (const [k, val] of Object.entries(d)) out[k] = val === '' ? null : val;
     out.tags = d.tags.split(',').map((t: string) => t.trim()).filter(Boolean);
     if (!canEditPay.value) for (const k of ['monthly_wage', 'tin', 'sss_no', 'philhealth_no', 'pagibig_no', 'bank_account']) delete out[k];
     return out;
-}).put(`/employees/${e.value.id}`, { preserveScroll: true, onSuccess: () => form.defaults(fields()).reset() });
-const discard = () => { form.reset(); form.clearErrors(); };
+});
+const save = () => (isNew.value ? form.post('/employees') : form.put(`/employees/${e.value.id}`, { preserveScroll: true, onSuccess: () => form.defaults(fields()).reset() }));
+const discard = () => { if (isNew.value) { router.visit('/employees'); return; } form.reset(); form.clearErrors(); };
 
 const adding = ref(false);
 const entry = useForm({ kind: 'experience', title: '', organization: '', period: '', detail: '', level: '' });
@@ -66,17 +74,17 @@ const kindTitle: Record<string, string> = { experience: 'Experience', education:
 </script>
 
 <template>
-    <Head :title="e.name" />
+    <Head :title="isNew ? 'New employee' : e.name" />
     <div class="p-4 md:p-6">
-        <RecordSheet v-model:tab="tab" v-model:title="form.name" :editable="canEdit" :title-error="form.errors.name" :initials="e.name.split(' ').map((w: string) => w[0]).slice(0, 2).join('').toUpperCase()" round :tabs="tabs" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
-            <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/employees" class="underline">Employees</Link><template v-if="e.department"> / <Link href="/employees/departments" class="underline">{{ e.department }}</Link></template> / {{ e.name }}</p></template>
+        <RecordSheet v-model:tab="tab" v-model:title="form.name" :editable="canEdit" :title-error="form.errors.name" :initials="e.name.split(' ').map((w: string) => w[0]).slice(0, 2).join('').toUpperCase() || '+'" :image="e.image ?? null" :file-owner="isNew ? null : { type: 'employee', id: e.id }" :creating="isNew" title-placeholder="Employee name" round :tabs="tabs" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
+            <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/employees" class="underline">Employees</Link><template v-if="e.department"> / <Link href="/employees/departments" class="underline">{{ e.department }}</Link></template> / {{ isNew ? 'New employee' : e.name }}</p></template>
             <template #lines>
                 <RecordLine :icon="Briefcase">{{ e.job_title ?? 'No position' }}<template v-if="e.department"> · {{ e.department }}</template></RecordLine>
                 <RecordLine v-if="e.email" :icon="Mail">{{ e.email }}</RecordLine>
                 <RecordLine v-if="e.phone" :icon="Phone">{{ e.phone }}</RecordLine>
                 <RecordLine v-if="e.tags.length" :icon="Tag">{{ e.tags.join(', ') }}</RecordLine>
             </template>
-            <template #status><StatusPill :status="e.status" /><span class="text-sm text-muted-foreground tabular-nums">{{ e.code }}</span></template>
+            <template #status><StatusPill v-if="!isNew" :status="e.status" /><span class="text-sm text-muted-foreground tabular-nums">{{ e.code }}</span></template>
 
             <template v-if="tab === 'work'">
                 <RecordSection title="Position">

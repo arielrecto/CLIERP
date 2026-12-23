@@ -3,19 +3,15 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import { Building2, CalendarOff, KeyRound, Plus, Users } from '@lucide/vue';
 import { ref } from 'vue';
 import BarList from '@/components/foundation/BarList.vue';
-import FormField from '@/components/foundation/FormField.vue';
 import KpiCard from '@/components/foundation/KpiCard.vue';
 import KpiRow from '@/components/foundation/KpiRow.vue';
-import NativeSelect from '@/components/foundation/NativeSelect.vue';
 import PageHeader from '@/components/foundation/PageHeader.vue';
 import Pagination from '@/components/foundation/Pagination.vue';
 import SectionCard from '@/components/foundation/SectionCard.vue';
 import StatusPill from '@/components/foundation/StatusPill.vue';
 import ViewToggle from '@/components/foundation/ViewToggle.vue';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { useFormDialog } from '@/composables/useFormDialog';
 import { usePermissions } from '@/composables/usePermissions';
 import { useViewMode } from '@/composables/useViewMode';
 import { formatDate, label } from '@/lib/format';
@@ -37,13 +33,6 @@ const run = () => router.get('/employees', { q: search.value || undefined, depar
 const initials = (name: string) => name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 const biggest = Math.max(1, ...props.headcount.map((h) => h.count));
 
-const { open, form, openForm } = useFormDialog<Row, Record<string, any>>(
-    { create: '/employees', update: (r) => `/employees/${r.id}` },
-    () => ({ name: '', department_id: '', job_title: '', employment_type: 'regular', status: 'active', manager_id: '', hired_on: new Date().toISOString().slice(0, 10), email: '', phone: '' }),
-);
-const save = () => form.transform((d) => ({ ...d, department_id: d.department_id || null, manager_id: d.manager_id || null, job_title: d.job_title || null, email: d.email || null, phone: d.phone || null }))
-    .post('/employees', { preserveScroll: true, onSuccess: () => (open.value = false) });
-const pick = (list: { id: number; name: string }[], none: string) => [{ value: '', label: none }, ...list.map((o) => ({ value: String(o.id), label: o.name }))];
 </script>
 
 <template>
@@ -51,7 +40,7 @@ const pick = (list: { id: number; name: string }[], none: string) => [{ value: '
     <div class="flex flex-col gap-6 p-4 md:p-6">
         <PageHeader title="Employees" description="Everyone who works for the company, with profile, pay details and system access.">
             <ViewToggle v-model="mode" />
-            <Button v-if="can('employees.employees.manage')" data-testid="new-employee" @click="openForm(null)"><Plus /> New employee</Button>
+            <Button v-if="can('employees.employees.manage')" as-child><Link href="/employees/create" data-testid="new-employee"><Plus /> New employee</Link></Button>
         </PageHeader>
 
         <KpiRow>
@@ -96,21 +85,5 @@ const pick = (list: { id: number; name: string }[], none: string) => [{ value: '
             <p v-if="!headcount.length" class="text-sm text-muted-foreground">Add departments to see headcount.</p>
         </SectionCard>
 
-        <Dialog v-model:open="open">
-            <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-                <DialogHeader><DialogTitle>New employee</DialogTitle><DialogDescription>The employee number is assigned for you. Add resume, skills and pay on the profile.</DialogDescription></DialogHeader>
-                <form class="grid gap-4 sm:grid-cols-2" @submit.prevent="save">
-                    <FormField label="Full name" for="e-name" :error="form.errors.name" class="sm:col-span-2"><Input id="e-name" v-model="form.name" required /></FormField>
-                    <FormField label="Department" for="e-dept" :error="form.errors.department_id"><NativeSelect id="e-dept" v-model="form.department_id" :options="pick(options.departments, 'No department')" /></FormField>
-                    <FormField label="Job position" for="e-title" :error="form.errors.job_title"><Input id="e-title" v-model="form.job_title" /></FormField>
-                    <FormField label="Employee type" for="e-type"><NativeSelect id="e-type" v-model="form.employment_type" :options="options.types.map((t) => ({ value: t, label: label(t) }))" /></FormField>
-                    <FormField label="Manager" for="e-mgr" :error="form.errors.manager_id"><NativeSelect id="e-mgr" v-model="form.manager_id" :options="pick(options.managers, 'No manager')" /></FormField>
-                    <FormField label="Date hired" for="e-hired" :error="form.errors.hired_on"><Input id="e-hired" v-model="form.hired_on" type="date" required /></FormField>
-                    <FormField label="Work email" for="e-email" :error="form.errors.email"><Input id="e-email" v-model="form.email" type="email" /></FormField>
-                    <FormField label="Phone" for="e-phone" :error="form.errors.phone"><Input id="e-phone" v-model="form.phone" /></FormField>
-                    <DialogFooter class="sm:col-span-2"><Button type="button" variant="outline" @click="open = false">Cancel</Button><Button type="submit" :disabled="form.processing" data-testid="save-employee">Add employee</Button></DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
     </div>
 </template>

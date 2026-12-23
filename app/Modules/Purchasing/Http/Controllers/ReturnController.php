@@ -14,6 +14,7 @@ use App\Modules\Purchasing\Services\ReturnService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -39,13 +40,36 @@ class ReturnController extends Controller
                 'warehouse' => $r->warehouse_id ? ($names[$r->warehouse_id] ?? null) : null, 'decision_note' => $r->decision_note,
                 'lines' => $r->lines->map(fn ($l) => ['sku' => $l->orderLine->product?->sku, 'name' => $l->orderLine->product?->name, 'quantity' => (string) $l->quantity]),
             ]),
-            'warehouses' => $warehouses,
-            'returnable' => PurchaseOrder::with(['vendor:id,name', 'lines.product:id,sku,name'])->whereIn('status', [PurchaseOrder::PARTIALLY_RECEIVED, PurchaseOrder::RECEIVED])->orderByDesc('id')->get()->map(fn (PurchaseOrder $o) => [
-                'id' => $o->id, 'number' => $o->number, 'vendor' => $o->vendor?->name,
-                'lines' => $o->lines->filter(fn ($l) => bccomp((string) $l->accepted_quantity, '0', 4) > 0)->map(fn ($l) => ['id' => $l->id, 'sku' => $l->product?->sku, 'name' => $l->product?->name, 'accepted' => (string) $l->accepted_quantity])->values(),
-            ])->filter(fn ($o) => $o['lines']->isNotEmpty())->values(),
-            'today' => now($company->timezone)->toDateString(),
+            'returnable' => $this->returnable(),
         ]);
+    }
+
+    /** A new return opens as the same sheet a saved one shows; ?order= picks the purchase order up front. */
+    public function create(Request $request): Response
+    {
+        $company = $this->company();
+        $directory = app()->bound(WarehouseDirectory::class) ? app(WarehouseDirectory::class) : null;
+
+        return Inertia::render('purchasing/VendorReturn', [
+            'vendorReturn' => null,
+            'returnable' => $this->returnable(),
+            'warehouses' => $directory && $directory->enabledFor($company) ? $directory->active($company) : null,
+            'today' => now($company->timezone)->toDateString(),
+            'order_id' => (string) $request->query('order', ''),
+        ]);
+    }
+
+    /**
+     * Orders with accepted goods that could go back, each with only the lines that have something accepted.
+     *
+     * @return Collection<int, array{id: int, number: string, vendor: string|null, lines: Collection<int, array{id: int, sku: string|null, name: string|null, accepted: string}>}>
+     */
+    private function returnable(): Collection
+    {
+        return PurchaseOrder::with(['vendor:id,name', 'lines.product:id,sku,name'])->whereIn('status', [PurchaseOrder::PARTIALLY_RECEIVED, PurchaseOrder::RECEIVED])->orderByDesc('id')->get()->map(fn (PurchaseOrder $o) => [
+            'id' => $o->id, 'number' => $o->number, 'vendor' => $o->vendor?->name,
+            'lines' => $o->lines->filter(fn ($l) => bccomp((string) $l->accepted_quantity, '0', 4) > 0)->map(fn ($l) => ['id' => $l->id, 'sku' => $l->product?->sku, 'name' => $l->product?->name, 'accepted' => (string) $l->accepted_quantity])->values(),
+        ])->filter(fn ($o) => $o['lines']->isNotEmpty())->values();
     }
 
     public function show(VendorReturn $return): Response

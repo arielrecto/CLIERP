@@ -11,6 +11,7 @@ Route::middleware(['web', 'auth', 'verified', 'module:logistics'])->prefix('logi
 
     Route::get('deliveries', [DeliveryController::class, 'index'])->middleware('can:logistics.deliveries.view')->name('deliveries.index');
     Route::post('deliveries', [DeliveryController::class, 'store'])->middleware('can:logistics.deliveries.create')->name('deliveries.store');
+    Route::get('deliveries/create', [DeliveryController::class, 'create'])->middleware('can:logistics.deliveries.create')->name('deliveries.create');
     Route::get('deliveries/{delivery}', [DeliveryController::class, 'show'])->whereNumber('delivery')->middleware('can:logistics.deliveries.view')->name('deliveries.show');
     Route::post('deliveries/{delivery}/ready', [DeliveryController::class, 'ready'])->middleware('can:logistics.deliveries.create')->name('deliveries.ready');
     Route::post('deliveries/{delivery}/schedule', [DeliveryController::class, 'schedule'])->middleware('can:logistics.deliveries.dispatch')->name('deliveries.schedule');
@@ -22,6 +23,7 @@ Route::middleware(['web', 'auth', 'verified', 'module:logistics'])->prefix('logi
 
     Route::get('vehicles', [VehicleController::class, 'index'])->middleware('can:logistics.vehicles.view')->name('vehicles.index');
     Route::post('vehicles', [VehicleController::class, 'store'])->middleware('can:logistics.vehicles.manage')->name('vehicles.store');
+    Route::get('vehicles/create', [VehicleController::class, 'create'])->middleware('can:logistics.vehicles.manage')->name('vehicles.create');
     Route::get('vehicles/{vehicle}', [VehicleController::class, 'show'])->middleware('can:logistics.vehicles.view')->whereNumber('vehicle')->name('vehicles.show');
     Route::put('vehicles/{vehicle}', [VehicleController::class, 'update'])->middleware('can:logistics.vehicles.manage')->name('vehicles.update');
 

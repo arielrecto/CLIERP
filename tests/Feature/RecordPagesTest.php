@@ -62,4 +62,35 @@ class RecordPagesTest extends TestCase
         $this->get("/products/items/{$product->id}")->assertOk();
         $this->put("/products/items/{$product->id}", ['sku' => 'X', 'name' => 'X', 'type' => 'goods', 'base_unit_id' => $product->base_unit_id])->assertForbidden();
     }
+
+    public function test_new_records_open_as_the_same_blank_sheet_not_a_modal(): void
+    {
+        $this->seed(DemoDataSeeder::class);
+        $company = Company::where('name', DemoDataSeeder::COMPANY)->firstOrFail();
+        $admin = User::where('email', 'admin@clierp.test')->firstOrFail();
+        $this->actingAs($admin)->withSession(['company_id' => $company->id]);
+
+        foreach ([
+            '/contacts/create' => ['contacts/Contact', 'contact'], '/employees/create' => ['employees/Profile', 'employee'], '/products/items/create' => ['products/Product', 'product'],
+            '/inventory/warehouses/create' => ['inventory/Warehouse', 'warehouse'], '/logistics/vehicles/create' => ['logistics/Vehicle', 'vehicle'],
+            '/employees/departments/create' => ['employees/Department', 'department'], '/sales/salespeople/create' => ['sales/SalespersonRecord', 'person'],
+            '/purchasing/orders/create' => ['purchasing/PurchaseOrder', 'order'],
+            '/purchasing/requisitions/create' => ['purchasing/Requisition', 'requisition'],
+            '/purchasing/rfqs/create' => ['purchasing/Rfq', 'rfq'],
+            '/purchasing/agreements/create' => ['purchasing/Agreement', 'agreement'],
+            '/purchasing/invoices/create' => ['purchasing/PurchaseInvoice', 'invoice'],
+            '/purchasing/returns/create' => ['purchasing/VendorReturn', 'vendorReturn'],
+            '/sales/orders/create' => ['sales/SalesOrder', 'order'], '/sales/quotations/create' => ['sales/Quotation', 'quotation'],
+            '/sales/invoices/create' => ['sales/Invoice', 'invoice'],
+            '/logistics/deliveries/create' => ['logistics/Delivery', 'delivery'],
+        ] as $url => [$component, $prop]) {
+            $this->get($url)->assertOk()->assertInertia(fn (Assert $p) => $p->component($component)->where($prop, null));
+        }
+
+        // The auditor can read but not create, so the blank sheet is closed to them.
+        $this->actingAs(User::where('email', 'auditor@clierp.test')->firstOrFail());
+        foreach (['/contacts/create', '/employees/create', '/products/items/create', '/logistics/vehicles/create'] as $url) {
+            $this->get($url)->assertForbidden();
+        }
+    }
 }

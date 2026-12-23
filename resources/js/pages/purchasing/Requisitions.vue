@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { Plus, Trash2 } from '@lucide/vue';
-import { computed, reactive, ref } from 'vue';
+import { Plus } from '@lucide/vue';
+import { reactive, ref } from 'vue';
 import FormField from '@/components/foundation/FormField.vue';
 import NativeSelect from '@/components/foundation/NativeSelect.vue';
 import PageHeader from '@/components/foundation/PageHeader.vue';
@@ -16,7 +16,7 @@ import type { Paginated } from '@/types';
 
 type Line = { sku: string; name: string; quantity: string; unit_price: string };
 type Req = { id: number; number: string; department: string; need_by: string | null; status: string; total: string; notes: string | null; decision_note: string | null; approver: string | null; can_decide: boolean; lines: Line[] };
-const props = defineProps<{ filters: { status: string | null }; requisitions: Paginated<Req>; products: { id: number; sku: string; name: string }[]; vendors: { id: number; name: string }[] }>();
+const props = defineProps<{ filters: { status: string | null }; requisitions: Paginated<Req>; vendors: { id: number; name: string }[] }>();
 const { can } = usePermissions();
 const money = (v: string) => formatMoney(Number(v));
 const expanded = reactive(new Set<number>());
@@ -24,19 +24,6 @@ const toggle = (id: number) => (expanded.has(id) ? expanded.delete(id) : expande
 const filter = ref(props.filters.status ?? '');
 const run = () => router.get('/purchasing/requisitions', { status: filter.value || undefined }, { preserveState: true, replace: true });
 const act = (r: Req, action: string, data: Record<string, string> = {}) => router.post(`/purchasing/requisitions/${r.id}/${action}`, data, { preserveScroll: true });
-
-const open = ref(false);
-const blank = () => ({ product_id: '', quantity: '', unit_price: '' });
-const form = useForm({ department: '', need_by: '', notes: '', lines: [blank()] });
-const total = computed(() => form.lines.reduce((s, l) => s + Number(l.quantity || 0) * Number(l.unit_price || 0), 0));
-const lineErrors = computed(() => Object.entries(form.errors).filter(([k]) => k.startsWith('lines')).map(([, m]) => m));
-function openForm() {
-    form.reset();
-    form.clearErrors();
-    form.lines = [blank()];
-    open.value = true;
-}
-const create = () => form.post('/purchasing/requisitions', { preserveScroll: true, onSuccess: () => (open.value = false) });
 
 const converting = ref<Req | null>(null);
 const convertForm = useForm({ vendor_id: '' });
@@ -53,7 +40,7 @@ const tone = (s: string) => ({ pending: 'closed', draft: 'inactive', approved: '
     <Head title="Requisitions" />
     <div class="flex flex-col gap-6 p-4 md:p-6">
         <PageHeader title="Purchase requisitions" description="A department asks for goods. The right approver signs off by amount, then purchasing turns the request into a purchase order.">
-            <Button v-if="can('purchasing.requisitions.create')" data-testid="new-requisition" @click="openForm"><Plus /> New requisition</Button>
+            <Button v-if="can('purchasing.requisitions.create')" as-child><Link href="/purchasing/requisitions/create" data-testid="new-requisition"><Plus /> New requisition</Link></Button>
         </PageHeader>
         <div class="flex gap-2"><NativeSelect v-model="filter" aria-label="Status" class="w-48" :options="[{ value: '', label: 'All statuses' }, ...['draft', 'pending', 'approved', 'rejected', 'converted'].map((s) => ({ value: s, label: label(s) }))]" /><Button variant="outline" @click="run">Filter</Button></div>
 
@@ -83,31 +70,6 @@ const tone = (s: string) => ({ pending: 'closed', draft: 'inactive', approved: '
             </table>
         </div>
         <Pagination :page="requisitions" />
-
-        <Dialog v-model:open="open">
-            <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-                <DialogHeader><DialogTitle>New requisition</DialogTitle><DialogDescription>List what is needed and an estimated VAT-exclusive price per unit.</DialogDescription></DialogHeader>
-                <form class="grid gap-4" @submit.prevent="create">
-                    <div class="grid gap-4 sm:grid-cols-3">
-                        <FormField label="Department" for="pr-dept" :error="form.errors.department"><Input id="pr-dept" v-model="form.department" required /></FormField>
-                        <FormField label="Need by" for="pr-need" :error="form.errors.need_by"><Input id="pr-need" v-model="form.need_by" type="date" /></FormField>
-                        <FormField label="Notes" for="pr-notes"><Input id="pr-notes" v-model="form.notes" /></FormField>
-                    </div>
-                    <div class="grid gap-2">
-                        <div v-for="(l, i) in form.lines" :key="i" class="grid grid-cols-[1fr_6rem_7rem_auto] items-center gap-2">
-                            <NativeSelect v-model="l.product_id" :aria-label="`Item ${i + 1}`" :options="[{ value: '', label: 'Item…' }, ...products.map((p) => ({ value: String(p.id), label: `${p.sku} · ${p.name}` }))]" />
-                            <Input v-model="l.quantity" type="number" min="0" step="0.0001" placeholder="Qty" :aria-label="`Quantity ${i + 1}`" />
-                            <Input v-model="l.unit_price" type="number" min="0" step="0.0001" placeholder="Est. price" :aria-label="`Price ${i + 1}`" />
-                            <Button type="button" variant="ghost" size="icon" :disabled="form.lines.length <= 1" :aria-label="`Remove line ${i + 1}`" @click="form.lines.splice(i, 1)"><Trash2 /></Button>
-                        </div>
-                        <Button type="button" variant="outline" size="sm" class="w-fit" @click="form.lines.push(blank())"><Plus /> Add line</Button>
-                    </div>
-                    <p class="text-sm text-muted-foreground">Estimated total {{ formatMoney(total) }}</p>
-                    <p v-for="(m, k) in lineErrors" :key="k" class="text-sm text-red-600" role="alert">{{ m }}</p>
-                    <DialogFooter><Button type="button" variant="outline" @click="open = false">Cancel</Button><Button type="submit" :disabled="form.processing" data-testid="save-requisition">Save as draft</Button></DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
 
         <Dialog :open="!!converting" @update:open="(v) => !v && (converting = null)">
             <DialogContent class="sm:max-w-md">

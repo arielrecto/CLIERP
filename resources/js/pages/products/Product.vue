@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { Barcode, Package, Tag } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import RecordField from '@/components/foundation/record/RecordField.vue';
@@ -11,10 +11,16 @@ import { usePermissions } from '@/composables/usePermissions';
 import { formatMoney, label } from '@/lib/format';
 
 type Unit = { id: number; name: string; abbreviation: string };
-const props = defineProps<{ product: Record<string, any>; types: string[]; units: Unit[] }>();
+const props = defineProps<{ product: Record<string, any> | null; types: string[]; units: Unit[] }>();
 const { can } = usePermissions();
-const p = computed(() => props.product);
-const canEdit = computed(() => can('products.products.configure'));
+// No product yet means the blank sheet: Save creates it.
+const isNew = computed(() => props.product === null);
+const BLANK = {
+    id: 0, sku: '', name: '', barcode: null, type: 'goods', can_buy: true, can_sell: true, is_stocked: true, is_consumed: false, is_asset: false, is_active: true,
+    base_unit_id: props.units[0]?.id ?? '', purchase_unit_id: null, purchase_factor: 1, sales_unit_id: null, sales_factor: 1, list_price: 0, image: null, sales_unit: null, base_unit: null,
+};
+const p = computed<Record<string, any>>(() => props.product ?? BLANK);
+const canEdit = computed(() => can(isNew.value ? 'products.products.create' : 'products.products.configure'));
 const tabs = [{ key: 'general', label: 'General' }, { key: 'units', label: 'Units & price' }];
 const tab = ref('general');
 
@@ -25,9 +31,9 @@ const fields = () => ({
     sales_unit_id: p.value.sales_unit_id ? String(p.value.sales_unit_id) : '', sales_factor: String(p.value.sales_factor), list_price: String(p.value.list_price),
 });
 const form = useForm(fields());
-const save = () => form.transform((d) => ({ ...d, barcode: d.barcode || null, purchase_unit_id: d.purchase_unit_id || null, sales_unit_id: d.sales_unit_id || null }))
-    .put(`/products/items/${p.value.id}`, { preserveScroll: true, onSuccess: () => form.defaults(fields()).reset() });
-const discard = () => { form.reset(); form.clearErrors(); };
+form.transform((d) => ({ ...d, barcode: d.barcode || null, purchase_unit_id: d.purchase_unit_id || null, sales_unit_id: d.sales_unit_id || null }));
+const save = () => (isNew.value ? form.post('/products') : form.put(`/products/items/${p.value.id}`, { preserveScroll: true, onSuccess: () => form.defaults(fields()).reset() }));
+const discard = () => { if (isNew.value) { router.visit('/products'); return; } form.reset(); form.clearErrors(); };
 const unitOptions = (none?: string) => [...(none ? [{ value: '', label: none }] : []), ...props.units.map((u) => ({ value: String(u.id), label: `${u.name} (${u.abbreviation})` }))];
 const base = computed(() => props.units.find((u) => String(u.id) === form.base_unit_id)?.abbreviation ?? '');
 const differs = (id: string) => id !== '' && id !== form.base_unit_id;
@@ -35,16 +41,16 @@ const flags = computed(() => [p.value.can_buy && 'Buy', p.value.can_sell && 'Sel
 </script>
 
 <template>
-    <Head :title="p.name" />
+    <Head :title="isNew ? 'New product' : p.name" />
     <div class="p-4 md:p-6">
-        <RecordSheet v-model:tab="tab" v-model:title="form.name" :editable="canEdit" :title-error="form.errors.name" :initials="p.name.slice(0, 2).toUpperCase()" tone="sage" :tabs="tabs" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
-            <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/products" class="underline">Products</Link> / {{ p.name }}</p></template>
+        <RecordSheet v-model:tab="tab" v-model:title="form.name" :editable="canEdit" :title-error="form.errors.name" :initials="p.name.slice(0, 2).toUpperCase() || '+'" :image="p.image ?? null" :file-owner="isNew ? null : { type: 'product', id: p.id }" :creating="isNew" title-placeholder="Product name" tone="sage" :tabs="tabs" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
+            <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/products" class="underline">Products</Link> / {{ isNew ? 'New product' : p.name }}</p></template>
             <template #lines>
                 <RecordLine :icon="Package">{{ p.sku }} · {{ label(p.type) }}</RecordLine>
                 <RecordLine v-if="p.barcode" :icon="Barcode">{{ p.barcode }}</RecordLine>
                 <RecordLine :icon="Tag">{{ flags || 'No flags' }} · {{ formatMoney(p.list_price) }} per {{ p.sales_unit ?? p.base_unit }}</RecordLine>
             </template>
-            <template #status><StatusPill :status="p.is_active ? 'active' : 'inactive'" /></template>
+            <template #status><StatusPill v-if="!isNew" :status="p.is_active ? 'active' : 'inactive'" /></template>
 
             <template v-if="tab === 'general'">
                 <RecordSection title="Product">

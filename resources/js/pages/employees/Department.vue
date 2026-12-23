@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { Briefcase, Building2, User } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import RecordField from '@/components/foundation/record/RecordField.vue';
@@ -9,31 +9,36 @@ import RecordSheet from '@/components/foundation/record/RecordSheet.vue';
 import StatusPill from '@/components/foundation/StatusPill.vue';
 import { usePermissions } from '@/composables/usePermissions';
 
-const props = defineProps<{ department: { id: number; name: string; division: string | null; manager_id: number | null; manager: string | null; open_positions: number; responsibilities: string | null; is_active: boolean; staff: { id: number; code: string; name: string; job_title: string | null }[] }; managers: { id: number; name: string }[] }>();
+type Dept = { id: number; name: string; division: string | null; manager_id: number | null; manager: string | null; open_positions: number; responsibilities: string | null; is_active: boolean; staff: { id: number; code: string; name: string; job_title: string | null }[] };
+const props = defineProps<{ department: Dept | null; managers: { id: number; name: string }[] }>();
 const { can } = usePermissions();
-const d = computed(() => props.department);
+// No department yet means the blank sheet: Save adds it.
+const isNew = computed(() => props.department === null);
+const BLANK: Dept = { id: 0, name: '', division: null, manager_id: null, manager: null, open_positions: 0, responsibilities: null, is_active: true, staff: [] };
+const d = computed(() => props.department ?? BLANK);
 const canEdit = computed(() => can('employees.departments.manage'));
-const tabs = [{ key: 'general', label: 'General' }, { key: 'people', label: 'People' }];
+const tabs = computed(() => (isNew.value ? [{ key: 'general', label: 'General' }] : [{ key: 'general', label: 'General' }, { key: 'people', label: 'People' }]));
 const tab = ref('general');
 
 const fields = () => ({ name: d.value.name, division: d.value.division ?? '', manager_id: d.value.manager_id ? String(d.value.manager_id) : '', open_positions: String(d.value.open_positions), responsibilities: d.value.responsibilities ?? '', is_active: d.value.is_active });
 const form = useForm(fields());
-const save = () => form.transform((x) => ({ ...x, division: x.division || null, manager_id: x.manager_id || null, responsibilities: x.responsibilities || null }))
-    .put(`/employees/departments/${d.value.id}`, { preserveScroll: true, onSuccess: () => form.defaults(fields()).reset() });
-const discard = () => { form.reset(); form.clearErrors(); };
+form.transform((x) => ({ ...x, division: x.division || null, manager_id: x.manager_id || null, responsibilities: x.responsibilities || null }));
+
+const save = () => (isNew.value ? form.post('/employees/departments') : form.put(`/employees/departments/${d.value.id}`, { preserveScroll: true, onSuccess: () => form.defaults(fields()).reset() }));
+const discard = () => { if (isNew.value) { router.visit('/employees/departments'); return; } form.reset(); form.clearErrors(); };
 </script>
 
 <template>
-    <Head :title="d.name" />
+    <Head :title="isNew ? 'New department' : d.name" />
     <div class="p-4 md:p-6">
-        <RecordSheet v-model:tab="tab" v-model:title="form.name" :editable="canEdit" :title-error="form.errors.name" :initials="d.name.slice(0, 2).toUpperCase()" tone="sage" :tabs="tabs" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
-            <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/employees/departments" class="underline">Departments</Link> / {{ d.name }}</p></template>
+        <RecordSheet v-model:tab="tab" v-model:title="form.name" :editable="canEdit" :title-error="form.errors.name" :initials="d.name.slice(0, 2).toUpperCase() || '+'" :creating="isNew" title-placeholder="Department name" tone="sage" :tabs="tabs" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
+            <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/employees/departments" class="underline">Departments</Link> / {{ isNew ? 'New department' : d.name }}</p></template>
             <template #lines>
                 <RecordLine :icon="Building2">{{ d.division ?? 'No division' }}</RecordLine>
                 <RecordLine :icon="User"><Link v-if="d.manager_id" :href="`/employees/${d.manager_id}`" class="underline">{{ d.manager }}</Link><template v-else>No manager yet</template></RecordLine>
                 <RecordLine :icon="Briefcase">{{ d.staff.length }} employees · {{ d.open_positions }} open positions</RecordLine>
             </template>
-            <template #status><StatusPill :status="d.is_active ? 'active' : 'inactive'" /></template>
+            <template #status><StatusPill v-if="!isNew" :status="d.is_active ? 'active' : 'inactive'" /></template>
 
             <template v-if="tab === 'general'">
                 <RecordSection title="Department">

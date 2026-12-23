@@ -4,6 +4,7 @@ import { CalendarDays, ClipboardList, FileText } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import FormField from '@/components/foundation/FormField.vue';
 import NativeSelect from '@/components/foundation/NativeSelect.vue';
+import RecordLines, { type DocLine } from '@/components/foundation/record/RecordLines.vue';
 import RecordField from '@/components/foundation/record/RecordField.vue';
 import RecordLine from '@/components/foundation/record/RecordLine.vue';
 import RecordSection from '@/components/foundation/record/RecordSection.vue';
@@ -20,18 +21,34 @@ type Rfq = {
     id: number; number: string; status: string; reply_by: string; notes: string | null; requisition: { id: number; number: string } | null; order: { id: number; number: string } | null;
     lines: { id: number; sku: string | null; name: string | null; quantity: string }[]; quotations: Quote[];
 };
-const props = defineProps<{ rfq: Rfq; terms: { id: number; name: string }[] }>();
+const props = defineProps<{
+    rfq: Rfq | null; terms: { id: number; name: string }[];
+    vendors?: { id: number; name: string }[]; products?: { id: number; sku: string; name: string }[];
+    requisitions?: { id: number; number: string; department: string }[]; today?: string; prefill?: { product_id: number; quantity: string }[];
+}>();
+const isNew = computed(() => props.rfq === null);
+const BLANK: Rfq = { id: 0, number: '', status: 'open', reply_by: '', notes: null, requisition: null, order: null, lines: [], quotations: [] };
 const { can } = usePermissions();
-const r = computed(() => props.rfq);
+const r = computed(() => props.rfq ?? BLANK);
 const manage = computed(() => can('purchasing.rfqs.manage'));
-const canEdit = computed(() => r.value.status === 'open' && manage.value);
-const tabs = [{ key: 'quotes', label: 'Compare quotations' }, { key: 'details', label: 'Details' }];
+const canEdit = computed(() => (isNew.value || r.value.status === 'open') && manage.value);
+const tabs = computed(() => isNew.value ? [] : [{ key: 'quotes', label: 'Compare quotations' }, { key: 'details', label: 'Details' }]);
 const tab = ref('quotes');
 
-const fields = () => ({ reply_by: r.value.reply_by, notes: r.value.notes ?? '' });
+const fields = () => ({ requisition_id: '', reply_by: r.value.reply_by, notes: r.value.notes ?? '', vendor_ids: [] as number[] });
 const form = useForm(fields());
-const save = () => form.transform((d) => ({ ...d, notes: d.notes || null })).put(`/purchasing/rfqs/${r.value.id}`, { preserveScroll: true, onSuccess: () => form.defaults(fields()).reset() });
-const discard = () => { form.reset(); form.clearErrors(); };
+const newLines = ref<DocLine[]>(props.prefill?.length
+    ? props.prefill.map((l) => ({ product_id: String(l.product_id), quantity: l.quantity, unit_price: '', tax_rate: '12' }))
+    : [{ product_id: '', quantity: '', unit_price: '', tax_rate: '12' }]);
+const lineErrors = computed(() => Object.entries(form.errors).filter(([k]) => k.startsWith('lines') || k === 'vendor_ids').map(([, m]) => m).join(' '));
+const invite = (id: number, on: boolean) => (form.vendor_ids = on ? [...form.vendor_ids, id] : form.vendor_ids.filter((v) => v !== id));
+form.transform((d) => isNew.value
+    ? { ...d, requisition_id: d.requisition_id || null, notes: d.notes || null, lines: d.requisition_id ? [] : newLines.value.filter((l) => l.product_id).map((l) => ({ product_id: Number(l.product_id), quantity: l.quantity })) }
+    : { reply_by: d.reply_by, notes: d.notes || null });
+const save = () => isNew.value
+    ? form.post('/purchasing/rfqs')
+    : form.put(`/purchasing/rfqs/${r.value.id}`, { preserveScroll: true, onSuccess: () => form.defaults(fields()).reset() });
+const discard = () => { if (isNew.value) { router.visit('/purchasing/rfqs'); return; } form.reset(); form.clearErrors(); };
 const closeRfq = () => router.post(`/purchasing/rfqs/${r.value.id}/close`, {}, { preserveScroll: true });
 const award = (q: Quote) => router.post(`/purchasing/rfqs/${r.value.id}/quotations/${q.id}/award`, {}, { preserveScroll: true });
 
@@ -47,21 +64,36 @@ const saveQuote = () => quoting.value && qForm.transform((d) => ({ ...d, lead_ti
 </script>
 
 <template>
-    <Head :title="r.number" />
+    <Head :title="isNew ? 'New request for quotation' : r.number" />
     <div class="p-4 md:p-6">
-        <RecordSheet v-model:tab="tab" :title="r.number" :initials="'RF'" tone="sage" :tabs="tabs" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
-            <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/purchasing/rfqs" class="underline">RFQs</Link> / {{ r.number }}</p></template>
-            <template #lines>
+        <RecordSheet v-model:tab="tab" :title="isNew ? 'New request for quotation' : r.number" :initials="isNew ? '+' : 'RF'" tone="sage" :tabs="tabs" :creating="isNew" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
+            <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/purchasing/rfqs" class="underline">RFQs</Link> / {{ isNew ? 'New' : r.number }}</p></template>
+            <template v-if="!isNew" #lines>
                 <RecordLine :icon="CalendarDays">Reply by {{ r.reply_by }}</RecordLine>
                 <RecordLine :icon="ClipboardList">{{ r.lines.map((l) => `${l.name} × ${Number(l.quantity)}`).join(', ') }}</RecordLine>
                 <RecordLine v-if="r.order" :icon="FileText">Awarded to <Link :href="`/purchasing/orders/${r.order.id}`" class="underline" data-testid="order-link">{{ r.order.number }}</Link></RecordLine>
             </template>
-            <template #status>
+            <template v-if="!isNew" #status>
                 <StatusPill :status="r.status" />
                 <Button v-if="canEdit" size="sm" variant="ghost" data-testid="close-rfq" @click="closeRfq">Close without award</Button>
             </template>
 
-            <RecordSection v-if="tab === 'quotes'" title="Vendor quotations">
+            <template v-if="isNew">
+                <RecordSection title="Request">
+                    <RecordField v-model="form.requisition_id" label="From requisition" type="select" :options="[{ value: '', label: 'None, list items below' }, ...(requisitions ?? []).map((p) => ({ value: String(p.id), label: `${p.number} · ${p.department}` }))]" :error="form.errors.requisition_id" />
+                    <RecordField v-model="form.reply_by" label="Reply by" type="date" :error="form.errors.reply_by" />
+                    <RecordField v-model="form.notes" label="Notes" :error="form.errors.notes" />
+                </RecordSection>
+                <RecordSection v-if="!form.requisition_id" title="Items">
+                    <RecordLines v-model="newLines" :products="products ?? []" />
+                </RecordSection>
+                <RecordSection title="Invite vendors">
+                    <label v-for="v in vendors ?? []" :key="v.id" class="flex items-center gap-2 text-sm"><input type="checkbox" :checked="form.vendor_ids.includes(v.id)" :data-testid="`invite-${v.name}`" @change="invite(v.id, ($event.target as HTMLInputElement).checked)"> {{ v.name }}</label>
+                    <p v-if="lineErrors" class="text-sm text-destructive" role="alert">{{ lineErrors }}</p>
+                </RecordSection>
+            </template>
+
+            <RecordSection v-else-if="tab === 'quotes'" title="Vendor quotations">
                 <p class="text-sm text-muted-foreground">Lowest price is not always the pick: lead time and VAT count too.</p>
                 <div class="overflow-x-auto">
                     <table class="w-full min-w-[640px] text-sm">
