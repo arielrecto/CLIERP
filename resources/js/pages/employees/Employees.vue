@@ -73,7 +73,7 @@ const biggest = Math.max(1, ...props.headcount.map((h) => h.count));
             </table>
         </div>
         <div v-else class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            <Link v-for="e in employees.data" :key="e.id" :href="`/employees/${e.id}`" class="flex items-center gap-4 rounded-2xl border bg-card p-5 hover:bg-accent/40" data-testid="employee-row">
+            <Link v-for="e in employees.data" :key="e.id" :href="`/employees/${e.id}`" class="flex items-center gap-4 min-w-0 rounded-2xl border bg-card p-5 hover:bg-accent/40" data-testid="employee-row">
                 <span class="grid size-14 shrink-0 place-items-center rounded-full bg-[#F3E1E6] text-lg font-semibold text-[#8a4b5c] dark:bg-[#4a3139] dark:text-[#e9c9d2]">{{ initials(e.name) }}</span>
                 <span class="min-w-0"><b class="block truncate">{{ e.name }}</b><span class="block truncate text-sm text-muted-foreground">{{ e.job_title ?? 'No position' }}</span><span class="block truncate text-xs text-muted-foreground">{{ e.department ?? 'No department' }} · {{ label(e.type) }}</span></span>
             </Link>

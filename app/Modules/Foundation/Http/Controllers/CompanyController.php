@@ -26,16 +26,33 @@ class CompanyController extends Controller
         $companies = $user->is_super_admin ? Company::orderBy('name')->get() : $user->companies()->orderBy('name')->get();
 
         return Inertia::render('foundation/Companies', [
-            'companies' => $companies->map(fn (Company $c) => $c->only(['id', 'name', 'legal_name', 'tin', 'tax_class', 'currency', 'timezone', 'status']) + [
-                'costing' => $c->setting('costing', 'weighted_average'),
-                'invoice_prefix' => $c->setting('invoice_prefix', 'SI'),
-                'coa_version' => $c->setting('coa_version'),
-                'is_current' => $c->id === $current->id(),
-            ])->values(),
-            'taxClasses' => Company::TAX_CLASSES,
-            'costingMethods' => Company::COSTING,
+            'companies' => $companies->map(fn (Company $c) => $this->row($c, $current))->values(),
             'canCreate' => $user->can('foundation.companies.create'),
         ]);
+    }
+
+    /** A new company opens as the same blank sheet a saved one shows. */
+    public function create(): Response
+    {
+        return Inertia::render('foundation/Company', ['company' => null, 'taxClasses' => Company::TAX_CLASSES, 'costingMethods' => Company::COSTING]);
+    }
+
+    public function show(Request $request, Company $company, CurrentCompany $current): Response
+    {
+        abort_unless($request->user()->is_super_admin || $request->user()->companies()->whereKey($company->id)->exists(), 403);
+
+        return Inertia::render('foundation/Company', ['company' => $this->row($company, $current), 'taxClasses' => Company::TAX_CLASSES, 'costingMethods' => Company::COSTING]);
+    }
+
+    /** @return array<string, mixed> */
+    private function row(Company $c, CurrentCompany $current): array
+    {
+        return $c->only(['id', 'name', 'legal_name', 'tin', 'tax_class', 'currency', 'timezone', 'status']) + [
+            'costing' => $c->setting('costing', 'weighted_average'),
+            'invoice_prefix' => $c->setting('invoice_prefix', 'SI'),
+            'coa_version' => $c->setting('coa_version'),
+            'is_current' => $c->id === $current->id(),
+        ];
     }
 
     public function store(Request $request, CompanyProvisioner $provisioner): RedirectResponse
@@ -50,7 +67,7 @@ class CompanyController extends Controller
 
         Toast::success("Company {$company->name} created.");
 
-        return back();
+        return to_route('foundation.companies.show', $company);
     }
 
     public function update(Request $request, Company $company): RedirectResponse

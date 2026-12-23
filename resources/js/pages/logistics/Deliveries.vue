@@ -53,7 +53,7 @@ const saveFail = () => failing.value && fail.post(`/logistics/deliveries/${faili
         <NativeSelect v-model="status" aria-label="Status" class="w-52" :options="[{ value: '', label: 'All statuses' }, ...statuses.map((s) => ({ value: s, label: label(s) }))]" @update:model-value="pick" />
 
         <div class="grid gap-3">
-            <article v-for="d in deliveries.data" :key="d.id" class="rounded-2xl border bg-card p-4" :data-testid="`delivery-${d.number}`">
+            <article v-for="d in deliveries.data" :key="d.id" class="min-w-0 rounded-2xl border bg-card p-4" :data-testid="`delivery-${d.number}`">
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div>
                         <h3 class="font-heading text-base font-semibold"><Link :href="`/logistics/deliveries/${d.id}`" class="hover:underline" data-testid="delivery-link">{{ d.number }}</Link> <span class="font-normal text-muted-foreground">· {{ d.customer }}</span></h3>

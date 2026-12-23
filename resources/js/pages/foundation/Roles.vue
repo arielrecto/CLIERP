@@ -48,7 +48,7 @@ const pretty = (p: string) => p.split('.').slice(1).map(label).join(' · ');
         </PageHeader>
 
         <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            <article v-for="r in roles" :key="r.id" class="grid gap-2 rounded-2xl border bg-card p-5" :data-testid="`role-card-${r.name}`">
+            <article v-for="r in roles" :key="r.id" class="grid gap-2 min-w-0 rounded-2xl border bg-card p-5" :data-testid="`role-card-${r.name}`">
                 <h2 class="text-lg font-semibold">{{ r.name }}</h2>
                 <p class="text-sm text-muted-foreground">{{ summary(r) }} · {{ r.users_count }} user{{ r.users_count === 1 ? '' : 's' }}</p>
                 <div v-if="can('foundation.roles.configure')" class="mt-2 flex gap-2">

@@ -49,7 +49,7 @@ const saveMove = () => {
         <NativeSelect v-model="status" aria-label="Status" class="w-52" :options="[{ value: '', label: 'All statuses' }, ...statuses.map((s) => ({ value: s, label: label(s) }))]" @update:model-value="run" />
 
         <div class="grid gap-3">
-            <article v-for="f in filings" :key="f.id" class="rounded-2xl border bg-card p-4" :data-testid="`filing-${f.id}`">
+            <article v-for="f in filings" :key="f.id" class="min-w-0 rounded-2xl border bg-card p-4" :data-testid="`filing-${f.id}`">
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div><h3 class="font-heading text-base font-semibold">{{ f.form }} <span class="font-normal text-muted-foreground">· {{ f.from }} to {{ f.to }}</span></h3>
                         <p class="text-sm text-muted-foreground">{{ f.due ? `Due ${f.due}` : 'No due date set' }}<span v-if="f.overdue" class="text-destructive"> · overdue</span><template v-if="f.reference"> · Ref {{ f.reference }}</template><template v-if="f.amount"> · {{ formatMoney(Number(f.amount)) }}</template></p></div>

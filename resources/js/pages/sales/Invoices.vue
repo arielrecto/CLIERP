@@ -49,7 +49,7 @@ const saveCredit = () => {
         <NativeSelect v-model="status" aria-label="Status" class="w-52" :options="[{ value: '', label: 'All invoices' }, ...statuses.map((s) => ({ value: s, label: label(s) }))]" @update:model-value="run" />
 
         <div class="grid gap-3">
-            <article v-for="i in invoices.data" :key="i.id" class="rounded-2xl border bg-card p-4" :data-testid="`invoice-${i.number}`">
+            <article v-for="i in invoices.data" :key="i.id" class="min-w-0 rounded-2xl border bg-card p-4" :data-testid="`invoice-${i.number}`">
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div><h3 class="font-heading text-base font-semibold"><Link :href="`/sales/invoices/${i.id}`" class="hover:underline" data-testid="invoice-link">{{ i.number }}</Link> <span class="font-normal text-muted-foreground">· {{ i.customer }}</span></h3><p class="text-sm text-muted-foreground">{{ i.date }}, due {{ i.due }}{{ i.order ? ` · ${i.order}` : '' }}<span v-if="i.overdue" class="text-destructive"> · overdue</span></p></div>
                     <div class="flex items-center gap-3"><b class="tabular-nums">{{ money(i.total) }}</b><StatusPill :status="i.status === 'posted' && Number(i.balance) <= 0 ? 'paid' : i.status" /></div>

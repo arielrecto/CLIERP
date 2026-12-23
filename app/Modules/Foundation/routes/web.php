@@ -20,6 +20,8 @@ Route::middleware(['web', 'auth', 'verified'])->prefix('foundation')->name('foun
 
     Route::get('companies', [CompanyController::class, 'index'])->middleware('can:foundation.companies.view')->name('companies.index');
     Route::post('companies', [CompanyController::class, 'store'])->middleware('can:foundation.companies.create')->name('companies.store');
+    Route::get('companies/create', [CompanyController::class, 'create'])->middleware('can:foundation.companies.create')->name('companies.create');
+    Route::get('companies/{company}', [CompanyController::class, 'show'])->whereNumber('company')->middleware('can:foundation.companies.view')->name('companies.show');
     Route::put('companies/{company}', [CompanyController::class, 'update'])->middleware('can:foundation.companies.configure')->name('companies.update');
 
     Route::get('users', [UserController::class, 'index'])->middleware('can:foundation.users.view')->name('users.index');

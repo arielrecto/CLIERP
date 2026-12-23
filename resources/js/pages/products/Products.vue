@@ -63,7 +63,7 @@ const conversion = (p: Product) => [p.purchase_unit && `1 ${p.purchase_unit} = $
         </div>
 
         <div v-else class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            <article v-for="p in products.data" :key="p.id" class="grid gap-2 rounded-2xl border bg-card p-5" data-testid="product-row">
+            <article v-for="p in products.data" :key="p.id" class="grid gap-2 min-w-0 rounded-2xl border bg-card p-5" data-testid="product-row">
                 <div class="flex items-start justify-between gap-2"><div><h2 class="font-semibold"><Link :href="`/products/items/${p.id}`" class="hover:underline" data-testid="product-link">{{ p.name }}</Link></h2><p class="font-mono text-xs text-muted-foreground">{{ p.sku }}</p></div><StatusPill :status="p.is_active ? 'active' : 'inactive'" /></div>
                 <p class="text-sm">{{ label(p.type) }} · {{ flags(p) }}</p>
                 <p class="text-sm text-muted-foreground">Base unit {{ p.base_unit }}<template v-if="conversion(p)"> · {{ conversion(p) }}</template></p>

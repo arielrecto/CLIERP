@@ -68,7 +68,7 @@ const roles = (c: Contact) => [c.is_customer && 'Customer', c.is_vendor && 'Vend
         </div>
 
         <div v-else class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            <article v-for="c in contacts.data" :key="c.id" class="grid gap-2 rounded-2xl border bg-card p-5" data-testid="contact-row">
+            <article v-for="c in contacts.data" :key="c.id" class="grid gap-2 min-w-0 rounded-2xl border bg-card p-5" data-testid="contact-row">
                 <div class="flex items-start justify-between gap-2"><h2 class="font-semibold"><Link :href="`/contacts/${c.id}`" class="hover:underline" data-testid="contact-link">{{ c.name }}</Link></h2><StatusPill :status="c.is_active ? 'active' : 'inactive'" /></div>
                 <p class="text-sm text-muted-foreground">{{ roles(c) }}<template v-if="c.parent"> · at {{ c.parent }}</template><Link v-if="c.employee" :href="`/employees/${c.employee.id}`" class="ml-1 underline">{{ c.employee.code }}</Link></p>
                 <p class="text-sm">{{ c.email ?? c.phone ?? '—' }}</p>

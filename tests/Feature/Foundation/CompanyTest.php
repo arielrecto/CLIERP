@@ -30,9 +30,11 @@ class CompanyTest extends TestCase
     {
         $root = User::factory()->create(['is_super_admin' => true]);
 
+        $this->actingAs($root)->get('/foundation/companies/create')->assertOk()->assertInertia(fn (Assert $p) => $p->component('foundation/Company')->where('company', null));
         $this->actingAs($root)->post(route('foundation.companies.store'), $this->payload())->assertRedirect();
 
         $company = Company::where('name', 'Sunrise Coop')->firstOrFail();
+        $this->get("/foundation/companies/{$company->id}")->assertOk()->assertInertia(fn (Assert $p) => $p->component('foundation/Company')->where('company.name', 'Sunrise Coop')->where('company.costing', 'fifo'));
         $this->assertSame('fifo', $company->setting('costing'));
         $this->assertEqualsCanonicalizing(['Admin', 'Accountant', 'Purchasing', 'Warehouse', 'Dispatcher', 'Sales', 'HR', 'External auditor'], $company->roles()->pluck('name')->all());
         $this->assertSame(12, FiscalPeriod::where('company_id', $company->id)->count());
@@ -46,7 +48,10 @@ class CompanyTest extends TestCase
         $user = $this->userWithPermissions($company, ['foundation.companies.view']);
 
         $this->actingAs($user)->post(route('foundation.companies.store'), $this->payload())->assertForbidden();
+        $this->actingAs($user)->get('/foundation/companies/create')->assertForbidden();
         $this->assertSame(1, Company::count());
+        $other = Company::create(['name' => 'Elsewhere', 'tax_class' => 'vat', 'currency' => 'PHP', 'timezone' => 'Asia/Manila', 'status' => 'active']);
+        $this->actingAs($user)->get("/foundation/companies/{$other->id}")->assertForbidden(); // not one of theirs
     }
 
     public function test_validation_rejects_bad_tin_currency_and_duplicate_tin(): void

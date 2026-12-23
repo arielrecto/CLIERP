@@ -41,7 +41,7 @@ const convert = () => converting.value && router.post(`/sales/quotations/${conve
         <NativeSelect v-model="status" aria-label="Status" class="w-52" :options="[{ value: '', label: 'All statuses' }, ...statuses.map((s) => ({ value: s, label: label(s) }))]" @update:model-value="run" />
 
         <div class="grid gap-3">
-            <article v-for="q in quotations.data" :key="q.id" class="rounded-2xl border bg-card p-4" :data-testid="`quotation-${q.number}`">
+            <article v-for="q in quotations.data" :key="q.id" class="min-w-0 rounded-2xl border bg-card p-4" :data-testid="`quotation-${q.number}`">
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div><h3 class="font-heading text-base font-semibold"><Link :href="`/sales/quotations/${q.id}`" class="hover:underline" data-testid="quotation-link">{{ q.number }}</Link> <span class="font-normal text-muted-foreground">· {{ q.customer }}</span></h3><p class="text-sm text-muted-foreground">{{ q.date }}, valid until {{ q.valid_until }}</p></div>
                     <div class="flex items-center gap-3"><b class="tabular-nums">{{ formatMoney(Number(q.total)) }}</b><StatusPill :status="q.status" /></div>

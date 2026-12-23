@@ -37,7 +37,7 @@ function toggle(m: ModuleRow, event: Event) {
         <section v-for="[group, mods] in groups" :key="group" class="grid gap-3">
             <h2 class="text-lg font-semibold">{{ group }}</h2>
             <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                <article v-for="m in mods" :key="m.key" class="flex items-center justify-between gap-3 rounded-2xl border bg-card p-4" :data-testid="`module-${m.key}`">
+                <article v-for="m in mods" :key="m.key" class="flex items-center justify-between gap-3 min-w-0 rounded-2xl border bg-card p-4" :data-testid="`module-${m.key}`">
                     <div class="min-w-0">
                         <h3 class="font-semibold">{{ m.name }}</h3>
                         <p class="text-xs text-muted-foreground">

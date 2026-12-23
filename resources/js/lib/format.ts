@@ -10,4 +10,7 @@ export function formatMoney(amount: number, currency = 'PHP'): string {
     return new Intl.NumberFormat('en-PH', { style: 'currency', currency, minimumFractionDigits: 2 }).format(amount);
 }
 
-export const label = (snake: string): string => snake.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+// Words that are written in capitals wherever they appear (tax and document terms).
+const ACRONYMS = new Set(['vat', 'ewt', 'tin', 'bir', 'fifo', 'lifo', 'coa', 'po', 'so', 'rfq', 'php', 'sss', 'hdmf']);
+export const label = (snake: string): string =>
+    snake.split('_').map((w, i) => (ACRONYMS.has(w.toLowerCase()) ? w.toUpperCase() : i === 0 ? w.charAt(0).toUpperCase() + w.slice(1) : w)).join(' ');
