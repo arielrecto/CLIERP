@@ -24,7 +24,7 @@ class RequisitionService
 
         return DB::transaction(function () use ($company, $user, $data, $rows) {
             $pr = Requisition::create([
-                'company_id' => $company->id, 'number' => $this->numbers->next($company, 'PR'), 'department' => (string) $data['department'],
+                'company_id' => $company->id, 'number' => $this->numbers->next($company, 'PR'), 'department' => (string) $data['department'], 'department_id' => $data['department_id'] ?? null,
                 'requested_by' => $user->id, 'need_by' => $data['need_by'] ?? null, 'status' => Requisition::DRAFT,
                 'total' => array_reduce($rows, fn (string $sum, array $r) => bcadd($sum, $r['amount'], 2), '0.00'), 'notes' => $data['notes'] ?? null,
             ]);
@@ -48,7 +48,7 @@ class RequisitionService
         $rows = isset($data['lines']) ? $this->lines->build(Company::findOrFail($pr->company_id), (array) $data['lines'], false) : null;
 
         DB::transaction(function () use ($pr, $data, $rows) {
-            $header = ['department' => $data['department'], 'need_by' => $data['need_by'] ?? null, 'notes' => $data['notes'] ?? null];
+            $header = ['department' => $data['department'], 'department_id' => $data['department_id'] ?? null, 'need_by' => $data['need_by'] ?? null, 'notes' => $data['notes'] ?? null];
             if ($rows !== null) {
                 $before = LineSummary::of($pr->lines()->with('product:id,sku')->get());
                 $pr->lines()->delete();

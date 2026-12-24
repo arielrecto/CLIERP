@@ -2,6 +2,7 @@
 
 namespace App\Modules\Employees\Services;
 
+use App\Modules\Employees\Models\Department;
 use App\Modules\Employees\Models\Employee;
 use App\Modules\Foundation\Contracts\EmployeeDirectory;
 use App\Modules\Foundation\Models\Company;
@@ -25,6 +26,16 @@ class EmployeeRegistry implements EmployeeDirectory
 
         return array_values(Employee::withoutGlobalScopes()->where('company_id', $company->id)->where('status', '!=', 'resigned')->orderBy('name')->get()
             ->map(fn (Employee $e) => ['id' => $e->id, 'code' => $e->code, 'name' => $e->name, 'position' => $e->job_title])->all());
+    }
+
+    public function departments(Company $company): array
+    {
+        if (! $this->enabledFor($company)) {
+            return [];
+        }
+
+        return array_values(Department::withoutGlobalScopes()->where('company_id', $company->id)->whereNull('deleted_at')->where('is_active', true)->orderBy('name')->get()
+            ->map(fn (Department $d) => ['id' => $d->id, 'name' => $d->name])->all());
     }
 
     public function forContacts(Company $company, array $contactIds): array

@@ -37,8 +37,8 @@ const money = (v: string | number) => formatMoney(Number(v));
 const qty = (v: string) => Number(v).toLocaleString('en-PH', { maximumFractionDigits: 4 });
 const canEdit = computed(() => (isNew.value || o.value.status === 'draft') && can('sales.orders.create'));
 const canDeliver = computed(() => ['approved', 'partially_delivered'].includes(o.value.status) && o.value.lines.some((l) => Number(l.delivered) < Number(l.quantity) + Number(l.free) - 1e-9) && can('sales.orders.deliver'));
-const tabs = computed(() => isNew.value ? [] : [{ key: 'details', label: 'Details' }, { key: 'lines', label: 'Items' }, { key: 'invoices', label: 'Invoices' }]);
-const tab = ref('details');
+const tabs = computed(() => isNew.value ? [] : [{ key: 'lines', label: 'Items' }, { key: 'invoices', label: 'Invoices' }, { key: 'details', label: 'Details' }]);
+const tab = ref('lines');
 
 const fields = () => ({
     salesperson_id: o.value.salesperson_id ? String(o.value.salesperson_id) : '', delivery_date: o.value.delivery_date ?? '', warehouse_id: o.value.warehouse_id ? String(o.value.warehouse_id) : '',

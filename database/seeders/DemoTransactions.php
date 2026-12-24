@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\Accounting\Models\AssetCategory;
 use App\Modules\Accounting\Services\FixedAssetService;
 use App\Modules\Contacts\Models\Contact;
+use App\Modules\Employees\Models\Department;
 use App\Modules\Foundation\Contracts\GeneralLedger;
 use App\Modules\Foundation\Models\Company;
 use App\Modules\Foundation\Services\CurrentCompany;
@@ -156,7 +157,7 @@ class DemoTransactions
 
         // 5. A requisition waiting for approval, and an order waiting for an approver.
         $requisitions = app(RequisitionService::class);
-        $pr = $requisitions->create($this->company, $this->admin, ['department' => 'Warehouse', 'need_by' => $this->today->addDays(14)->toDateString(), 'lines' => [['product_id' => $this->product('UREA-50')->id, 'quantity' => '120', 'unit_price' => '1600']]]);
+        $pr = $requisitions->create($this->company, $this->admin, ['department' => 'Warehouse', 'department_id' => Department::withoutGlobalScopes()->where(['company_id' => $this->company->id, 'name' => 'Warehouse'])->value('id'), 'need_by' => $this->today->addDays(14)->toDateString(), 'lines' => [['product_id' => $this->product('UREA-50')->id, 'quantity' => '120', 'unit_price' => '1600']]]);
         $requisitions->submit($pr, $this->admin);
         $orders = app(PurchaseOrders::class);
         $pending = $orders->create($this->company, $this->admin, ['vendor_id' => $this->contact('Golden Grain Trading')->id, 'order_date' => $this->ago(1), 'lines' => [['product_id' => $this->product('SUGAR-1')->id, 'quantity' => 800, 'unit_price' => '74', 'tax_rate' => 12]]]);

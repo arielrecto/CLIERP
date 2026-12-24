@@ -13,6 +13,7 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $company_id
  * @property string $number
+ * @property int|null $department_id
  * @property string $department
  * @property int|null $requested_by
  * @property Carbon|null $need_by
@@ -38,7 +39,7 @@ class Requisition extends Model
 
     protected $table = 'purchase_requisitions';
 
-    protected $fillable = ['company_id', 'number', 'department', 'requested_by', 'need_by', 'status', 'total', 'notes', 'decided_by', 'decided_at', 'decision_note'];
+    protected $fillable = ['company_id', 'number', 'department', 'department_id', 'requested_by', 'need_by', 'status', 'total', 'notes', 'decided_by', 'decided_at', 'decision_note'];
 
     protected function casts(): array
     {

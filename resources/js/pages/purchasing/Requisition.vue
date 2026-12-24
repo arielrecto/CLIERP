@@ -21,29 +21,32 @@ import { useRecordForm } from '@/composables/useRecordForm';
 import { formatMoney, label } from '@/lib/format';
 
 type Req = {
-    id: number; number: string; department: string; need_by: string | null; status: string; total: string; notes: string | null; decision_note: string | null; approver: string | null;
+    id: number; number: string; department: string; department_id?: number | null; need_by: string | null; status: string; total: string; notes: string | null; decision_note: string | null; approver: string | null;
     can_decide: boolean; lines: { product_id: number; sku: string; name: string; quantity: string; unit_price: string }[]; order: { id: number; number: string } | null; trail?: TrailStep[];
 };
-const props = defineProps<{ requisition: Req | null; vendors: { id: number; name: string }[]; products?: { id: number; sku: string; name: string; unit?: string | null }[] }>();
+const props = defineProps<{ requisition: Req | null; vendors: { id: number; name: string }[]; products?: { id: number; sku: string; name: string; unit?: string | null }[]; departments?: { id: number; name: string }[] | null }>();
 const isNew = computed(() => props.requisition === null);
 const BLANK: Req = { id: 0, number: '', department: '', need_by: null, status: 'draft', total: '0', notes: null, decision_note: null, approver: null, can_decide: false, lines: [], order: null };
 const { can } = usePermissions();
 const r = computed(() => props.requisition ?? BLANK);
 const money = (v: string | number) => formatMoney(Number(v));
 const canEdit = computed(() => (isNew.value || r.value.status === 'draft') && can('purchasing.requisitions.create'));
-const tabs = computed(() => isNew.value ? [] : [{ key: 'details', label: 'Details' }, { key: 'lines', label: 'Items' }]);
-const tab = ref('details');
+const tabs = computed(() => isNew.value ? [] : [{ key: 'lines', label: 'Items' }, { key: 'details', label: 'Details' }]);
+const tab = ref('lines');
 
 // One form holds the header and the item lines, new or saved, so any change brings up Save.
 const fields = () => ({
-    department: r.value.department, need_by: r.value.need_by ?? '', notes: r.value.notes ?? '',
+    department: r.value.department, department_id: r.value.department_id ? String(r.value.department_id) : '', need_by: r.value.need_by ?? '', notes: r.value.notes ?? '',
     lines: (isNew.value ? [{ product_id: '', quantity: '', unit_price: '', tax_rate: '0' }] : r.value.lines.map((l) => ({ product_id: String(l.product_id), quantity: String(Number(l.quantity)), unit_price: String(Number(l.unit_price)), tax_rate: '0' }))) as DocLine[],
 });
 const form = useRecordForm(() => r.value.id, fields);
+// With Employees on, the department is picked from its departments; with it off, it is typed.
+const pickDepartment = computed(() => canEdit.value && Array.isArray(props.departments));
+const departmentOptions = computed(() => [{ value: '', label: 'Choose a department' }, ...(props.departments ?? []).map((d) => ({ value: String(d.id), label: d.name }))]);
 const lineErrors = computed(() => Object.entries(form.errors).filter(([k]) => k.startsWith('lines')).map(([, m]) => m).join(' '));
 const estimate = computed(() => form.lines.reduce((s, l) => s + Number(l.quantity || 0) * Number(l.unit_price || 0), 0));
 form.transform((d) => ({
-    ...d, need_by: d.need_by || null, notes: d.notes || null,
+    ...d, department_id: d.department_id ? Number(d.department_id) : null, need_by: d.need_by || null, notes: d.notes || null,
     lines: d.lines.filter((l) => l.product_id).map((l) => ({ product_id: Number(l.product_id), quantity: l.quantity, unit_price: l.unit_price || 0 })),
 }));
 const save = () => isNew.value
@@ -85,7 +88,8 @@ const reject = () => { if (note.value) { act('reject', { note: note.value }); re
 
             <template v-if="isNew">
                 <RecordSection title="Requisition">
-                    <RecordField v-model="form.department" label="Department" :error="form.errors.department" />
+                    <RecordField v-if="pickDepartment" v-model="form.department_id" label="Department" type="select" :options="departmentOptions" testid="f-department" :error="form.errors.department_id" />
+                    <RecordField v-else v-model="form.department" label="Department" :error="form.errors.department" />
                     <RecordField v-model="form.need_by" label="Need by" type="date" :error="form.errors.need_by" />
                     <RecordField v-model="form.notes" label="Notes" :error="form.errors.notes" />
                 </RecordSection>
@@ -98,7 +102,8 @@ const reject = () => { if (note.value) { act('reject', { note: note.value }); re
 
             <template v-else-if="tab === 'details'">
                 <RecordSection title="Requisition">
-                    <RecordField v-model="form.department" label="Department" :readonly="!canEdit" :error="form.errors.department" />
+                    <RecordField v-if="pickDepartment" v-model="form.department_id" label="Department" type="select" :options="departmentOptions" testid="f-department" :error="form.errors.department_id" />
+                    <RecordField v-else v-model="form.department" label="Department" :readonly="!canEdit" :error="form.errors.department" />
                     <RecordField v-model="form.need_by" label="Need by" type="date" :readonly="!canEdit" :error="form.errors.need_by" />
                     <RecordField v-model="form.notes" label="Notes" :readonly="!canEdit" :error="form.errors.notes" />
                     <p v-if="!canEdit" class="text-sm text-muted-foreground">Only a draft requisition can be changed.</p>

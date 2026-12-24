@@ -28,8 +28,8 @@ const BLANK: Ret = { id: 0, number: '', vendor: null, vendor_id: 0, order: { id:
 const { can } = usePermissions();
 const r = computed(() => props.vendorReturn ?? BLANK);
 const money = (v: string) => formatMoney(Number(v));
-const tabs = computed(() => isNew.value ? [] : [{ key: 'details', label: 'Details' }, { key: 'lines', label: 'Items' }]);
-const tab = ref('details');
+const tabs = computed(() => isNew.value ? [] : [{ key: 'lines', label: 'Items' }, { key: 'details', label: 'Details' }]);
+const tab = ref('lines');
 // A new return: pick the order, then a quantity on only the lines going back.
 const form = useForm({
     order_id: '', date: props.today ?? '', reason: '', lines: [] as { line_id: number; quantity: string }[],

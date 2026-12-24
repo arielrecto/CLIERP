@@ -59,6 +59,8 @@ class PurchasingServiceProvider extends ServiceProvider
         $deletions->never('vendor_return', 'A vendor return stays on file. Reject it while it is pending.');
         $deletions->usedBy('warehouse', fn (int $id) => GoodsReceipt::query()->where('warehouse_id', $id)->exists() || VendorReturn::query()->where('warehouse_id', $id)->exists() ? 'Goods were received into or returned from this warehouse.' : null);
 
+        $deletions->usedBy('department', fn (int $id) => Requisition::query()->where('department_id', $id)->exists() ? 'Purchase requisitions are filed under this department.' : null);
+
         $reopen = $this->app->make(Reopenings::class);
         $orders = fn () => $this->app->make(OrderService::class);
         $reopen->register('purchase_order', 'Reset to draft',

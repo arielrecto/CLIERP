@@ -44,13 +44,16 @@ class ActivityLogger
             if (in_array($field, self::SKIP, true) || str_ends_with($field, '_at') || in_array($field, $model->getHidden(), true)) {
                 continue;
             }
-            $changes[] = [
+            $change = [
                 'field' => $field, 'label' => self::label($field),
                 'from' => $this->display($model, $field, $model->getRawOriginal($field)),
                 'to' => $this->display($model, $field, $model->getAttributes()[$field] ?? null),
             ];
+            // A link and the name kept beside it (department_id and department) read the same: say it once.
+            $key = $change['label']."\0".$change['from']."\0".$change['to'];
+            $changes[$key] ??= $change;
         }
-        $this->record($model, $changes);
+        $this->record($model, array_values($changes));
     }
 
     /**

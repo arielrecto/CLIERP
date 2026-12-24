@@ -42,8 +42,8 @@ const money = (v: string | number) => formatMoney(Number(v));
 const num = (v: string) => Number(v).toLocaleString('en-PH', { maximumFractionDigits: 4 });
 // Only a draft can still change; once submitted the order stands as approved.
 const canEdit = computed(() => (isNew.value || o.value.status === 'draft') && can('purchasing.orders.create'));
-const tabs = computed(() => isNew.value ? [] : [{ key: 'details', label: 'Details' }, { key: 'lines', label: 'Items' }, { key: 'documents', label: 'Receipts & bills' }]);
-const tab = ref('details');
+const tabs = computed(() => isNew.value ? [] : [{ key: 'lines', label: 'Items' }, { key: 'documents', label: 'Receipts & bills' }, { key: 'details', label: 'Details' }]);
+const tab = ref('lines');
 
 // One form holds the header and the item lines, new or saved, so any change brings up Save.
 const fields = () => ({

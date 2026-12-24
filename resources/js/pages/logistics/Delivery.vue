@@ -35,8 +35,8 @@ const d = computed(() => props.delivery ?? BLANK);
 const qty = (v: string) => Number(v).toLocaleString('en-PH', { maximumFractionDigits: 4 });
 // The slot (vehicle, driver, date, time) can change until the goods are on the road.
 const canSchedule = computed(() => ['draft', 'ready', 'loading', 'failed'].includes(d.value.status) && can('logistics.deliveries.dispatch'));
-const tabs = computed(() => isNew.value ? [] : [{ key: 'details', label: 'Details' }, { key: 'lines', label: 'Items' }]);
-const tab = ref('details');
+const tabs = computed(() => isNew.value ? [] : [{ key: 'lines', label: 'Items' }, { key: 'details', label: 'Details' }]);
+const tab = ref('lines');
 
 const fields = () => ({ vehicle_id: d.value.vehicle_id ? String(d.value.vehicle_id) : '', driver: d.value.driver ?? '', date: d.value.date, time: d.value.time ?? '' });
 const form = useRecordForm(() => d.value.id, fields);

@@ -35,8 +35,8 @@ const { can } = usePermissions();
 const i = computed(() => props.invoice ?? BLANK);
 const money = (v: string | number) => formatMoney(Number(v));
 const num = (v: string) => Number(v).toLocaleString('en-PH', { maximumFractionDigits: 4 });
-const tabs = computed(() => isNew.value ? [] : [{ key: 'details', label: 'Details' }, { key: 'lines', label: 'Items' }, { key: 'payments', label: 'Payments' }]);
-const tab = ref('details');
+const tabs = computed(() => isNew.value ? [] : [{ key: 'lines', label: 'Items' }, { key: 'payments', label: 'Payments' }, { key: 'details', label: 'Details' }]);
+const tab = ref('lines');
 // Recording a bill: pick the order, then say what the vendor's invoice bills against it.
 const form = useForm({ order_id: '', invoice_no: '', date: props.today ?? '', ewt_rate: '', lines: [] as { line_id: number; quantity: string; unit_price: string }[] });
 const order = computed(() => props.invoiceable?.find((o) => String(o.id) === form.order_id));

@@ -3,6 +3,8 @@
 namespace Tests\Feature\Foundation;
 
 use App\Modules\Contacts\Models\Contact;
+use App\Modules\Employees\Models\Department;
+use App\Modules\Foundation\Models\ActivityLog;
 use App\Modules\Products\Models\Product;
 use App\Modules\Purchasing\Models\PurchaseOrder;
 use App\Modules\Purchasing\Models\Requisition;
@@ -136,5 +138,32 @@ class RecordDeletionTest extends TestCase
         $this->post("/sales/orders/{$order->id}/cancel")->assertSessionHasNoErrors();
         $this->post("/foundation/records/sales_order/{$order->id}/reopen")->assertSessionHasNoErrors();
         $this->assertSame(['draft', null], [$order->fresh()->status, $order->fresh()->approved_by]);
+    }
+
+    public function test_with_employees_on_a_requisition_picks_one_of_its_departments(): void
+    {
+        $company = $this->makeCompany();
+        $this->enableModules($company, 'contacts', 'products', 'employees', 'purchasing');
+        $admin = $this->userWithRole($company);
+        $rice = $this->makeProduct($company, 'RICE-25');
+        $store = Department::create(['company_id' => $company->id, 'name' => 'Store', 'is_active' => true]);
+        Department::create(['company_id' => $company->id, 'name' => 'Closed shop', 'is_active' => false]);
+        $line = [['product_id' => $rice->id, 'quantity' => 1, 'unit_price' => 10]];
+
+        $this->actingAs($admin)->get('/purchasing/requisitions/create')->assertInertia(fn ($p) => $p->where('departments', [['id' => $store->id, 'name' => 'Store']]));
+        $this->post('/purchasing/requisitions', ['department' => 'Typed in', 'lines' => $line])->assertSessionHasErrors('department_id');
+        $this->post('/purchasing/requisitions', ['department_id' => $store->id, 'lines' => $line])->assertSessionHasNoErrors();
+        $pr = Requisition::latest('id')->firstOrFail();
+        $this->assertSame([$store->id, 'Store'], [$pr->department_id, $pr->department]);
+
+        // Changing it logs one line, though both the link and the name kept beside it change.
+        $buying = Department::create(['company_id' => $company->id, 'name' => 'Buying', 'is_active' => true]);
+        $this->put("/purchasing/requisitions/{$pr->id}", ['department_id' => $buying->id])->assertSessionHasNoErrors();
+        $log = ActivityLog::where('event', 'record.changed')->where('subject_id', $pr->id)->latest('id')->firstOrFail();
+        $this->assertSame([['label' => 'department', 'from' => 'Store', 'to' => 'Buying']], $log->changeList());
+
+        // The department in use stays in Employees; the one it left can go.
+        $this->getJson("/foundation/records/department/{$store->id}/deletion")->assertJson(['allowed' => true]);
+        $this->getJson("/foundation/records/department/{$buying->id}/deletion")->assertJson(['allowed' => false, 'reason' => 'Purchase requisitions are filed under this department.']);
     }
 }

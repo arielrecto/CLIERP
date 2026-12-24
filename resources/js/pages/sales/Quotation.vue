@@ -35,8 +35,8 @@ const q = computed(() => props.quotation ?? BLANK);
 const money = (v: string | number) => formatMoney(Number(v));
 const qty = (v: string) => Number(v).toLocaleString('en-PH', { maximumFractionDigits: 4 });
 const canEdit = computed(() => (isNew.value || q.value.status === 'draft') && can('sales.quotations.manage'));
-const tabs = computed(() => isNew.value ? [] : [{ key: 'details', label: 'Details' }, { key: 'lines', label: 'Items' }]);
-const tab = ref('details');
+const tabs = computed(() => isNew.value ? [] : [{ key: 'lines', label: 'Items' }, { key: 'details', label: 'Details' }]);
+const tab = ref('lines');
 
 // One form holds the header and the item lines, new or saved, so any change brings up Save. A rule-priced line
 // stays on the rules (blank price) so a new quantity re-prices it; a typed price stays typed.

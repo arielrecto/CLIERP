@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Contacts\Models\Contact;
 use App\Modules\Foundation\Http\Concerns\ResolvesCompany;
+use App\Modules\Foundation\Models\Company;
 use App\Modules\Foundation\Support\Toast;
 use App\Modules\Products\Models\Product;
 use App\Modules\Purchasing\Http\Concerns\ReportsRuleBreaks;
@@ -13,6 +14,7 @@ use App\Modules\Purchasing\Models\PurchaseOrder;
 use App\Modules\Purchasing\Models\Requisition;
 use App\Modules\Purchasing\Services\ApprovalPolicy;
 use App\Modules\Purchasing\Services\PurchaseTrail;
+use App\Modules\Purchasing\Services\RequisitionDepartments;
 use App\Modules\Purchasing\Services\RequisitionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,7 +25,7 @@ class RequisitionController extends Controller
 {
     use ReportsRuleBreaks, ResolvesCompany;
 
-    public function __construct(private RequisitionService $service, private ApprovalPolicy $policy) {}
+    public function __construct(private RequisitionService $service, private ApprovalPolicy $policy, private RequisitionDepartments $departments) {}
 
     public function index(Request $request): Response
     {
@@ -54,13 +56,15 @@ class RequisitionController extends Controller
             'requisition' => null,
             'vendors' => [],
             'products' => Product::purchaseChoices(),
+            'departments' => $this->departments->choices($this->company()),
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'department' => ['required', 'string', 'max:80'],
+            'department_id' => ['nullable', 'integer'],
+            'department' => ['nullable', 'string', 'max:80'],
             'need_by' => ['nullable', 'date'],
             'notes' => ['nullable', 'string', 'max:255'],
             'lines' => ['required', 'array', 'min:1'],
@@ -68,6 +72,7 @@ class RequisitionController extends Controller
             'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'],
             'lines.*.unit_price' => ['required', 'numeric', 'min:0', 'max:999999999'],
         ]);
+        $data = [...$data, ...$this->departments->resolve($this->company(), $data)];
         $pr = $this->guard(fn () => $this->service->create($this->company(), $this->user($request), $data));
         Toast::success("Created {$pr->number}.");
 
@@ -88,26 +93,27 @@ class RequisitionController extends Controller
 
         return Inertia::render('purchasing/Requisition', [
             'requisition' => [
-                'id' => $requisition->id, 'number' => $requisition->number, 'department' => $requisition->department, 'need_by' => $requisition->need_by?->toDateString(),
+                'id' => $requisition->id, 'number' => $requisition->number, 'department' => $requisition->department, 'department_id' => $requisition->department_id, 'need_by' => $requisition->need_by?->toDateString(),
                 'status' => $requisition->status, 'total' => $total, 'notes' => $requisition->notes, 'decision_note' => $requisition->decision_note,
                 'approver' => $this->policy->requiredRule($company, $total)?->label,
                 'can_decide' => $requisition->status === Requisition::PENDING && $this->policy->canApprove($user, $company, $total),
                 'lines' => $lines, 'order' => $order ? ['id' => $order->id, 'number' => $order->number] : null, 'trail' => $trail->forRequisition($requisition),
             ],
             'vendors' => Contact::where(['is_vendor' => true, 'is_active' => true])->orderBy('name')->get(['id', 'name']),
-            ...($requisition->status === Requisition::DRAFT ? ['products' => Product::purchaseChoices()] : []),
+            ...($requisition->status === Requisition::DRAFT ? ['products' => Product::purchaseChoices(), 'departments' => $this->departments->choices($company, $requisition)] : []),
         ]);
     }
 
     public function update(Request $request, Requisition $requisition): RedirectResponse
     {
         $data = $request->validate([
-            'department' => ['required', 'string', 'max:80'], 'need_by' => ['nullable', 'date'], 'notes' => ['nullable', 'string', 'max:255'],
+            'department_id' => ['nullable', 'integer'], 'department' => ['nullable', 'string', 'max:80'], 'need_by' => ['nullable', 'date'], 'notes' => ['nullable', 'string', 'max:255'],
             'lines' => ['sometimes', 'array', 'min:1'],
             'lines.*.product_id' => ['required', 'integer'],
             'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'],
             'lines.*.unit_price' => ['required', 'numeric', 'min:0', 'max:999999999'],
         ]);
+        $data = [...$data, ...$this->departments->resolve(Company::findOrFail($requisition->company_id), $data, $requisition)];
         $this->guard(fn () => $this->service->update($requisition, $this->user($request), $data), isset($data['lines']) ? 'lines' : 'status');
         Toast::success("{$requisition->number} saved.");
 

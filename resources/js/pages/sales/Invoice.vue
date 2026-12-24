@@ -40,8 +40,8 @@ const canEdit = computed(() => i.value.status === 'draft' && can('sales.invoices
 // A draft's lines edit in place, picked from its own order and capped at what is delivered and not yet billed.
 const canEditLines = computed(() => canEdit.value && !!props.orderLines?.length);
 const shown = computed(() => (i.value.status === 'posted' && Number(i.value.balance) <= 0 ? 'paid' : i.value.status));
-const tabs = computed(() => isNew.value ? [] : [{ key: 'details', label: 'Details' }, { key: 'lines', label: 'Items' }, { key: 'payments', label: 'Payments & credits' }]);
-const tab = ref('details');
+const tabs = computed(() => isNew.value ? [] : [{ key: 'lines', label: 'Items' }, { key: 'payments', label: 'Payments & credits' }, { key: 'details', label: 'Details' }]);
+const tab = ref('lines');
 
 const fields = () => ({
     invoice_date: i.value.date, due_date: i.value.due, notes: i.value.notes ?? '',
