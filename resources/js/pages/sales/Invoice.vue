@@ -7,6 +7,7 @@ import RecordField from '@/components/foundation/record/RecordField.vue';
 import RecordLine from '@/components/foundation/record/RecordLine.vue';
 import RecordSection from '@/components/foundation/record/RecordSection.vue';
 import RecordTotals from '@/components/foundation/record/RecordTotals.vue';
+import RecordTrail, { type TrailStep } from '@/components/foundation/record/RecordTrail.vue';
 import RecordSheet from '@/components/foundation/record/RecordSheet.vue';
 import StatusPill from '@/components/foundation/StatusPill.vue';
 import { Button } from '@/components/ui/button';
@@ -20,6 +21,7 @@ type Invoice = {
     id: number; number: string; customer: string | null; customer_id: number; order: { id: number; number: string } | null; date: string; due: string; status: string; subtotal: string; tax: string;
     total: string; paid: string; credited: string; balance: string; notes: string | null; journal: string | null; overdue: boolean; lines: Line[];
     credit_notes: { id: number; number: string; date: string; reason: string; total: string }[]; payments: { number: string; date: string | null; amount: string }[];
+    trail?: TrailStep[];
 };
 type Billable = { id: number; number: string; customer: string | null; lines: { sku: string; name: string; quantity: string; price: string; tax_rate: string }[] };
 const props = defineProps<{ invoice: Invoice | null; today: string; orders?: Billable[]; order_id?: string }>();
@@ -62,13 +64,14 @@ const saveCredit = () => credit.transform((d) => ({ ...d, lines: d.lines.filter(
 <template>
     <Head :title="isNew ? 'Invoice an order' : i.number" />
     <div class="p-4 md:p-6">
-        <RecordSheet v-model:tab="tab" :title="isNew ? 'Invoice an order' : i.number" tone="pink" :tabs="tabs" :creating="isNew" :dirty="form.isDirty" :processing="isNew ? newForm.processing : form.processing" @save="isNew ? create() : save()" @discard="isNew ? router.visit('/sales/invoices') : discard()">
+        <RecordSheet :history="isNew ? null : { type: 'sales_invoice', id: i.id }" v-model:tab="tab" :title="isNew ? 'Invoice an order' : i.number" tone="pink" :tabs="tabs" :creating="isNew" :dirty="form.isDirty" :processing="isNew ? newForm.processing : form.processing" @save="isNew ? create() : save()" @discard="isNew ? router.visit('/sales/invoices') : discard()">
             <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/sales/invoices" class="underline">Sales invoices</Link> / {{ isNew ? 'New' : i.number }}</p></template>
             <template v-if="!isNew" #lines>
                 <RecordLine :icon="UserRound"><Link :href="`/contacts/${i.customer_id}`" class="underline">{{ i.customer }}</Link></RecordLine>
                 <RecordLine :icon="CalendarDays">{{ i.date }} · due {{ i.due }}<span v-if="i.overdue" class="text-destructive"> · overdue</span></RecordLine>
                 <RecordLine :icon="Wallet">{{ money(i.total) }}<template v-if="i.status === 'posted'"> · <b>owing {{ money(i.balance) }}</b></template></RecordLine>
             </template>
+            <template v-if="!isNew && i.trail?.length" #trail><RecordTrail :steps="i.trail" current="invoice" /></template>
             <template v-if="!isNew" #status>
                 <StatusPill :status="shown" />
                 <div class="flex flex-wrap justify-end gap-2">

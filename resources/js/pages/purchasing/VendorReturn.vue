@@ -50,7 +50,7 @@ const reject = () => { if (note.value) { act('reject', { note: note.value }); re
 <template>
     <Head :title="isNew ? 'New vendor return' : r.number" />
     <div class="p-4 md:p-6">
-        <RecordSheet v-model:tab="tab" :title="isNew ? 'New vendor return' : r.number" tone="sage" :tabs="tabs" :creating="isNew" :processing="form.processing" @save="save" @discard="discard">
+        <RecordSheet :history="isNew ? null : { type: 'vendor_return', id: r.id }" v-model:tab="tab" :title="isNew ? 'New vendor return' : r.number" tone="sage" :tabs="tabs" :creating="isNew" :processing="form.processing" @save="save" @discard="discard">
             <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/purchasing/returns" class="underline">Returns</Link> / {{ isNew ? 'New' : r.number }}</p></template>
             <template v-if="!isNew" #lines>
                 <RecordLine :icon="Store"><Link :href="`/contacts/${r.vendor_id}`" class="underline">{{ r.vendor }}</Link></RecordLine>

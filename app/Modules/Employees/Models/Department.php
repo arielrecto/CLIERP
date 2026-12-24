@@ -2,6 +2,7 @@
 
 namespace App\Modules\Employees\Models;
 
+use App\Modules\Foundation\Concerns\Audited;
 use App\Modules\Foundation\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -19,7 +20,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class Department extends Model
 {
-    use BelongsToCompany;
+    use Audited, BelongsToCompany;
 
     protected $fillable = ['company_id', 'name', 'division', 'manager_id', 'open_positions', 'responsibilities', 'is_active'];
 

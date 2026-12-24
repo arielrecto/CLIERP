@@ -13,6 +13,7 @@ use App\Modules\Sales\Models\SalesInvoice;
 use App\Modules\Sales\Models\SalesOrder;
 use App\Modules\Sales\Services\CreditNoteService;
 use App\Modules\Sales\Services\InvoiceService;
+use App\Modules\Sales\Services\SalesTrail;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -94,7 +95,7 @@ class InvoiceController extends Controller
         return to_route('sales.invoices.show', $invoice);
     }
 
-    public function show(SalesInvoice $invoice): Response
+    public function show(SalesInvoice $invoice, SalesTrail $trail): Response
     {
         $company = $this->company();
         $invoice->load(['customer:id,name', 'lines.product:id,name', 'order:id,number']);
@@ -118,7 +119,7 @@ class InvoiceController extends Controller
                 'status' => $invoice->status, 'subtotal' => (string) $invoice->subtotal, 'tax' => (string) $invoice->tax_total, 'total' => (string) $invoice->total, 'paid' => (string) $invoice->paid_amount,
                 'credited' => (string) $invoice->credited_amount, 'balance' => $invoice->balance(), 'notes' => $invoice->notes, 'journal' => $invoice->journal_number,
                 'overdue' => $invoice->status === SalesInvoice::POSTED && bccomp($invoice->balance(), '0', 2) > 0 && $invoice->due_date->lt(now($company->timezone)->startOfDay()),
-                'lines' => $lines, 'credit_notes' => $notes, 'payments' => $payments,
+                'lines' => $lines, 'credit_notes' => $notes, 'payments' => $payments, 'trail' => $trail->forInvoice($invoice),
             ],
             'today' => now($company->timezone)->toDateString(),
         ]);

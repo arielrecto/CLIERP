@@ -32,7 +32,7 @@ const employee = computed(() => props.employees.find((e) => e.id === s.value.emp
 <template>
     <Head :title="isNew ? 'New salesperson' : s.name" />
     <div class="p-4 md:p-6">
-        <RecordSheet v-model:tab="tab" v-model:title="form.name" :editable="canEdit" :title-error="form.errors.name" :initials="s.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase() || '+'" :creating="isNew" title-placeholder="Salesperson name" round :tabs="tabs" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
+        <RecordSheet :history="isNew ? null : { type: 'salesperson', id: s.id }" v-model:tab="tab" v-model:title="form.name" :editable="canEdit" :title-error="form.errors.name" :initials="s.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase() || '+'" :creating="isNew" title-placeholder="Salesperson name" round :tabs="tabs" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
             <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/sales/salespeople" class="underline">Salespeople</Link> / {{ isNew ? 'New salesperson' : s.name }}</p></template>
             <template #lines>
                 <RecordLine v-if="s.territory" :icon="MapPin">{{ s.territory }}</RecordLine>

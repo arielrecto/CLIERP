@@ -7,6 +7,7 @@ use App\Modules\Contacts\Models\Contact;
 use App\Modules\Foundation\Models\Company;
 use App\Modules\Foundation\Services\ActivityLogger;
 use App\Modules\Foundation\Services\DocumentNumberGenerator;
+use App\Modules\Foundation\Support\LineSummary;
 use App\Modules\Purchasing\Models\PurchaseOrder;
 use Illuminate\Support\Facades\DB;
 
@@ -44,19 +45,43 @@ class OrderService
     }
 
     /**
-     * Only the header details a buyer may still change; lines and amounts are fixed once the order exists.
+     * A draft can still change in full: vendor, dates, terms, notes and its item lines. Sending no lines keeps
+     * them as they are; sending lines replaces them and the totals follow.
      *
      * @param  array<string, mixed>  $data
      */
     public function update(PurchaseOrder $po, User $user, array $data): void
     {
         $this->expect($po, [PurchaseOrder::DRAFT], 'edited');
-        $po->update([
-            'expected_date' => $data['expected_date'] ?? null,
-            'payment_term_id' => (int) ($data['payment_term_id'] ?? 0) ?: null,
-            'notes' => $data['notes'] ?? null,
-        ]);
-        $this->log->log('purchase_order.updated', "Updated {$po->number}", $po, userId: $user->id);
+        $company = Company::findOrFail($po->company_id);
+        $vendorId = isset($data['vendor_id']) ? (int) $data['vendor_id'] : $po->vendor_id;
+        if ($vendorId !== $po->vendor_id) {
+            $vendor = Contact::withoutGlobalScopes()->where('company_id', $company->id)->find($vendorId);
+            if (! $vendor || ! $vendor->is_vendor || ! $vendor->is_active) {
+                throw new PurchasingException('Choose an active vendor.');
+            }
+        }
+        $date = (string) ($data['order_date'] ?? $po->order_date->toDateString());
+        $rows = isset($data['lines']) ? $this->lines->build($company, (array) $data['lines'], true, $vendorId, $date) : null;
+
+        DB::transaction(function () use ($po, $data, $vendorId, $date, $rows) {
+            $header = [
+                'vendor_id' => $vendorId, 'order_date' => $date, 'expected_date' => $data['expected_date'] ?? null,
+                'payment_term_id' => (int) ($data['payment_term_id'] ?? 0) ?: null, 'notes' => $data['notes'] ?? null,
+            ];
+            if ($rows !== null) {
+                $before = LineSummary::of($po->lines()->with('product:id,sku')->get());
+                $po->lines()->delete();
+                foreach ($rows as $r) {
+                    $po->lines()->create($r);
+                }
+                $subtotal = array_reduce($rows, fn (string $s, array $r) => bcadd($s, $r['amount'], 2), '0.00');
+                $tax = array_reduce($rows, fn (string $s, array $r) => bcadd($s, $r['tax'], 2), '0.00');
+                $header += ['subtotal' => $subtotal, 'tax_total' => $tax, 'total' => bcadd($subtotal, $tax, 2)];
+                $this->log->itemsChanged($po, $before, LineSummary::of($po->lines()->with('product:id,sku')->get()));
+            }
+            $po->update($header);
+        });
     }
 
     public function submit(PurchaseOrder $po, User $user): void

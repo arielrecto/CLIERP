@@ -15,6 +15,7 @@ use LogicException;
  * @property string $event
  * @property string $description
  * @property string|null $ip
+ * @property array<string, mixed>|null $properties
  * @property Carbon $created_at
  */
 class ActivityLog extends Model
@@ -38,5 +39,22 @@ class ActivityLog extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * The field changes a record.changed entry carries; older entries carry none.
+     *
+     * @return list<array{label: string, from: string|null, to: string|null}>
+     */
+    public function changeList(): array
+    {
+        $list = [];
+        foreach (is_array($this->properties['changes'] ?? null) ? $this->properties['changes'] : [] as $c) {
+            if (is_array($c) && is_string($c['label'] ?? null)) {
+                $list[] = ['label' => $c['label'], 'from' => is_string($c['from'] ?? null) ? $c['from'] : null, 'to' => is_string($c['to'] ?? null) ? $c['to'] : null];
+            }
+        }
+
+        return $list;
     }
 }

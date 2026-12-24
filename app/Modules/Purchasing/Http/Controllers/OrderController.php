@@ -15,6 +15,7 @@ use App\Modules\Purchasing\Models\PurchaseInvoice;
 use App\Modules\Purchasing\Models\PurchaseOrder;
 use App\Modules\Purchasing\Services\ApprovalPolicy;
 use App\Modules\Purchasing\Services\OrderService;
+use App\Modules\Purchasing\Services\PurchaseTrail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -49,7 +50,7 @@ class OrderController extends Controller
                 'approver' => $this->policy->requiredRule($company, (string) $o->total)?->label,
                 'can_decide' => $o->status === PurchaseOrder::FOR_APPROVAL && $user instanceof User && $this->policy->canApprove($user, $company, (string) $o->total),
                 'lines' => $o->lines->map(fn ($l) => [
-                    'sku' => $l->product?->sku, 'name' => $l->product?->name, 'unit' => $l->unit?->abbreviation, 'quantity' => (string) $l->quantity,
+                    'product_id' => $l->product_id, 'sku' => $l->product?->sku, 'name' => $l->product?->name, 'unit' => $l->unit?->abbreviation, 'quantity' => (string) $l->quantity,
                     'unit_price' => (string) $l->unit_price, 'tax_rate' => (string) $l->tax_rate, 'amount' => (string) $l->amount,
                     'accepted' => (string) $l->accepted_quantity, 'invoiced' => (string) $l->invoiced_quantity,
                 ]),
@@ -66,7 +67,7 @@ class OrderController extends Controller
             'order' => null,
             'vendors' => Contact::where(['is_vendor' => true, 'is_active' => true])->orderBy('name')->get(['id', 'name', 'payment_term_id']),
             'terms' => PaymentTerm::where('is_active', true)->orderBy('name')->get(['id', 'name']),
-            'products' => Product::where(['is_active' => true, 'can_buy' => true])->orderBy('sku')->get(['id', 'sku', 'name']),
+            'products' => Product::purchaseChoices(),
             'today' => now($company->timezone)->toDateString(),
         ]);
     }
@@ -91,7 +92,7 @@ class OrderController extends Controller
         return to_route('purchasing.orders.show', $po);
     }
 
-    public function show(Request $request, PurchaseOrder $order): Response
+    public function show(Request $request, PurchaseOrder $order, PurchaseTrail $trail): Response
     {
         $company = $this->company();
         $user = $this->user($request);
@@ -108,7 +109,7 @@ class OrderController extends Controller
         $lines = [];
         foreach ($order->lines as $l) {
             $lines[] = [
-                'sku' => $l->product?->sku, 'name' => $l->product?->name, 'unit' => $l->unit?->abbreviation, 'quantity' => (string) $l->quantity,
+                'product_id' => $l->product_id, 'sku' => $l->product?->sku, 'name' => $l->product?->name, 'unit' => $l->unit?->abbreviation, 'quantity' => (string) $l->quantity,
                 'unit_price' => (string) $l->unit_price, 'tax_rate' => (string) $l->tax_rate, 'amount' => (string) $l->amount,
                 'accepted' => (string) $l->accepted_quantity, 'invoiced' => (string) $l->invoiced_quantity,
             ];
@@ -121,20 +122,32 @@ class OrderController extends Controller
                 'total' => $total, 'notes' => $order->notes, 'decision_note' => $order->decision_note, 'payment_term_id' => $order->payment_term_id,
                 'approver' => $this->policy->requiredRule($company, $total)?->label,
                 'can_decide' => $order->status === PurchaseOrder::FOR_APPROVAL && $this->policy->canApprove($user, $company, $total),
-                'lines' => $lines, 'receipts' => $receipts, 'invoices' => $invoices,
+                'lines' => $lines, 'receipts' => $receipts, 'invoices' => $invoices, 'trail' => $trail->forOrder($order),
             ],
             'terms' => PaymentTerm::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            // A draft edits in place, so it needs the same pick-lists as a new order.
+            ...($order->status === PurchaseOrder::DRAFT ? [
+                'vendors' => Contact::where(['is_vendor' => true, 'is_active' => true])->orderBy('name')->get(['id', 'name', 'payment_term_id']),
+                'products' => Product::purchaseChoices(),
+            ] : []),
         ]);
     }
 
     public function update(Request $request, PurchaseOrder $order): RedirectResponse
     {
         $data = $request->validate([
-            'expected_date' => ['nullable', 'date', 'after_or_equal:'.$order->order_date->toDateString()],
+            'vendor_id' => ['sometimes', 'integer'],
+            'order_date' => ['sometimes', 'date'],
+            'expected_date' => ['nullable', 'date', 'after_or_equal:'.($request->input('order_date') ?: $order->order_date->toDateString())],
             'payment_term_id' => ['nullable', 'integer'],
             'notes' => ['nullable', 'string', 'max:255'],
+            'lines' => ['sometimes', 'array', 'min:1'],
+            'lines.*.product_id' => ['required', 'integer'],
+            'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'],
+            'lines.*.unit_price' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
+            'lines.*.tax_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
         ]);
-        $this->guard(fn () => $this->service->update($order, $this->user($request), $data), 'status');
+        $this->guard(fn () => $this->service->update($order, $this->user($request), $data), isset($data['lines']) ? 'lines' : 'status');
         Toast::success("{$order->number} saved.");
 
         return back();

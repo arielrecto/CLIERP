@@ -5,11 +5,13 @@ namespace App\Modules\Sales\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Foundation\Http\Concerns\ResolvesCompany;
+use App\Modules\Foundation\Models\Company;
 use App\Modules\Foundation\Support\Toast;
 use App\Modules\Sales\Http\Concerns\ReportsSalesRuleBreaks;
 use App\Modules\Sales\Models\Quotation;
 use App\Modules\Sales\Models\SalesOrder;
 use App\Modules\Sales\Services\QuotationService;
+use App\Modules\Sales\Services\SalesTrail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -65,7 +67,7 @@ class QuotationController extends Controller
         return to_route('sales.quotations.show', $q);
     }
 
-    public function show(Quotation $quotation): Response
+    public function show(Quotation $quotation, SalesTrail $trail): Response
     {
         $company = $this->company();
         $today = now($company->timezone)->toDateString();
@@ -78,16 +80,30 @@ class QuotationController extends Controller
                 'date' => $quotation->quote_date->toDateString(), 'valid_until' => $quotation->valid_until->toDateString(),
                 'status' => $quotation->status === Quotation::SENT && $quotation->valid_until->toDateString() < $today ? 'expired' : $quotation->status,
                 'subtotal' => (string) $quotation->subtotal, 'tax' => (string) $quotation->tax_total, 'total' => (string) $quotation->total, 'notes' => $quotation->notes,
-                'lines' => SalesFormData::lines($quotation), 'order' => $order ? ['id' => $order->id, 'number' => $order->number] : null,
+                'lines' => SalesFormData::lines($quotation), 'order' => $order ? ['id' => $order->id, 'number' => $order->number] : null, 'trail' => $trail->forQuotation($quotation),
             ],
-            'warehouses' => $this->form->for($company)['warehouses'],
+            ...$this->formLists($company, $quotation),
         ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function formLists(Company $company, Quotation $quotation): array
+    {
+        $form = $this->form->for($company);
+
+        // A draft edits in place, so it needs the same pick-lists as a new quotation.
+        return ['warehouses' => $form['warehouses'], ...($quotation->status === Quotation::DRAFT ? ['customers' => $form['customers'], 'products' => $form['products']] : [])];
     }
 
     public function update(Request $request, Quotation $quotation): RedirectResponse
     {
-        $data = $request->validate(['valid_until' => ['required', 'date', 'after_or_equal:'.$quotation->quote_date->toDateString()], 'notes' => ['nullable', 'string', 'max:255']]);
-        $this->guard(fn () => $this->service->update($quotation, $data), 'status');
+        $data = $request->validate([
+            'contact_id' => ['sometimes', 'integer'], 'quote_date' => ['sometimes', 'date'],
+            'valid_until' => ['required', 'date', 'after_or_equal:'.($request->input('quote_date') ?: $quotation->quote_date->toDateString())], 'notes' => ['nullable', 'string', 'max:255'],
+            'lines' => ['sometimes', 'array', 'min:1'], 'lines.*.product_id' => ['required', 'integer'], 'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'],
+            'lines.*.unit_price' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
+        ]);
+        $this->guard(fn () => $this->service->update($quotation, $data), isset($data['lines']) ? 'lines' : 'status');
         Toast::success("{$quotation->number} saved.");
 
         return back();

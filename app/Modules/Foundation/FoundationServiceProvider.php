@@ -10,6 +10,7 @@ use App\Modules\Foundation\Contracts\StockReservations;
 use App\Modules\Foundation\Contracts\TaxableTransactions;
 use App\Modules\Foundation\Http\Middleware\EnsureModuleEnabled;
 use App\Modules\Foundation\Listeners\LogAuthEvents;
+use App\Modules\Foundation\Models\Company;
 use App\Modules\Foundation\Services\Attachables;
 use App\Modules\Foundation\Services\CurrentCompany;
 use App\Modules\Foundation\Services\ModuleRegistry;
@@ -65,6 +66,8 @@ class FoundationServiceProvider extends ServiceProvider
 
     public function boot(Router $router): void
     {
+        $types = $this->app->make(Attachables::class);
+        $types->register('company', Company::class, 'foundation.companies.view', 'foundation.companies.configure');
         $this->loadMigrationsFrom(__DIR__.'/Database/migrations');
         $this->loadRoutesFrom(__DIR__.'/routes/web.php');
 

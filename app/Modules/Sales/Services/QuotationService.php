@@ -7,6 +7,7 @@ use App\Modules\Contacts\Models\Contact;
 use App\Modules\Foundation\Models\Company;
 use App\Modules\Foundation\Services\ActivityLogger;
 use App\Modules\Foundation\Services\DocumentNumberGenerator;
+use App\Modules\Foundation\Support\LineSummary;
 use App\Modules\Sales\Models\Quotation;
 use App\Modules\Sales\Models\SalesOrder;
 use Illuminate\Support\Facades\DB;
@@ -40,14 +41,35 @@ class QuotationService
     }
 
     /**
-     * A draft's validity and notes can still change; the lines and prices stay as quoted.
+     * A draft can still change in full: customer, dates, notes and its item lines, re-priced by the price rules.
+     * Sending no lines keeps them.
      *
      * @param  array<string, mixed>  $data
      */
     public function update(Quotation $q, array $data): void
     {
         $this->expect($q, [Quotation::DRAFT], 'Only a draft quotation can be changed.');
-        $q->update(['valid_until' => $data['valid_until'], 'notes' => $data['notes'] ?? null]);
+        $company = Company::findOrFail($q->company_id);
+        $customerId = isset($data['contact_id']) ? $this->customer($company, (int) $data['contact_id'])->id : $q->contact_id;
+        $date = (string) ($data['quote_date'] ?? $q->quote_date->toDateString());
+        if ((string) $data['valid_until'] < $date) {
+            throw new SalesException('The quotation cannot expire before it is made.');
+        }
+        $rows = isset($data['lines']) ? $this->lines->build($company, (array) $data['lines'], $customerId, $date) : null;
+
+        DB::transaction(function () use ($q, $data, $customerId, $date, $rows) {
+            $header = ['contact_id' => $customerId, 'quote_date' => $date, 'valid_until' => $data['valid_until'], 'notes' => $data['notes'] ?? null];
+            if ($rows !== null) {
+                $before = LineSummary::of($q->lines()->with('product:id,sku')->get());
+                $q->lines()->delete();
+                foreach ($rows as $r) {
+                    $q->lines()->create($r);
+                }
+                $header += SalesMath::totals($rows);
+                $this->log->itemsChanged($q, $before, LineSummary::of($q->lines()->with('product:id,sku')->get()));
+            }
+            $q->update($header);
+        });
     }
 
     public function send(Quotation $q): void

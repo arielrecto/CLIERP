@@ -2,6 +2,7 @@
 
 namespace App\Modules\Products\Models;
 
+use App\Modules\Foundation\Concerns\Audited;
 use App\Modules\Foundation\Concerns\BelongsToCompany;
 use App\Modules\Foundation\Concerns\HasFiles;
 use App\Modules\Products\Services\UnitConverter;
@@ -30,7 +31,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class Product extends Model
 {
-    use BelongsToCompany, HasFiles;
+    use Audited, BelongsToCompany, HasFiles;
 
     public const TYPES = ['goods', 'service', 'consumable', 'raw_material', 'packaging', 'internal_use'];
 
@@ -46,6 +47,21 @@ class Product extends Model
             'is_consumed' => 'boolean', 'is_asset' => 'boolean', 'is_active' => 'boolean',
             'purchase_factor' => 'decimal:4', 'sales_factor' => 'decimal:4', 'list_price' => 'decimal:4',
         ];
+    }
+
+    /**
+     * The items a purchasing document can pick, each with the unit it is bought in.
+     *
+     * @return list<array{id: int, sku: string, name: string, unit: string|null}>
+     */
+    public static function purchaseChoices(): array
+    {
+        $list = [];
+        foreach (self::with(['purchaseUnit:id,abbreviation', 'baseUnit:id,abbreviation'])->where(['is_active' => true, 'can_buy' => true])->orderBy('sku')->get() as $p) {
+            $list[] = ['id' => $p->id, 'sku' => $p->sku, 'name' => $p->name, 'unit' => ($p->purchaseUnit ?? $p->baseUnit)?->abbreviation];
+        }
+
+        return $list;
     }
 
     /** @return BelongsTo<Unit, $this> */

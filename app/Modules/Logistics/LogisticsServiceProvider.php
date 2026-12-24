@@ -5,9 +5,12 @@ namespace App\Modules\Logistics;
 use App\Models\User;
 use App\Modules\Foundation\Contracts\DeliveryRequests;
 use App\Modules\Foundation\Models\Company;
+use App\Modules\Foundation\Services\Attachables;
 use App\Modules\Foundation\Services\ModuleRegistry;
 use App\Modules\Foundation\Support\ModuleDefinition;
 use App\Modules\Foundation\Support\ReservationBook;
+use App\Modules\Logistics\Models\Delivery;
+use App\Modules\Logistics\Models\Vehicle;
 use App\Modules\Logistics\Services\DashboardWidgets;
 use App\Modules\Logistics\Services\DeliveryHandoff;
 use App\Modules\Logistics\Services\DeliveryReservations;
@@ -27,6 +30,9 @@ class LogisticsServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $types = $this->app->make(Attachables::class);
+        $types->register('delivery', Delivery::class, 'logistics.deliveries.view', 'logistics.deliveries.create');
+        $types->register('vehicle', Vehicle::class, 'logistics.vehicles.view', 'logistics.vehicles.manage');
         $this->loadMigrationsFrom(__DIR__.'/Database/migrations');
         $this->loadRoutesFrom(__DIR__.'/routes/web.php');
 

@@ -12,6 +12,7 @@ use App\Modules\Sales\Models\SalesInvoice;
 use App\Modules\Sales\Models\SalesOrder;
 use App\Modules\Sales\Models\Salesperson;
 use App\Modules\Sales\Services\OrderService;
+use App\Modules\Sales\Services\SalesTrail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -70,7 +71,7 @@ class OrderController extends Controller
         return to_route('sales.orders.show', $order);
     }
 
-    public function show(Request $request, SalesOrder $order): Response
+    public function show(Request $request, SalesOrder $order, SalesTrail $trail): Response
     {
         $company = $this->company();
         $order->load(['customer:id,name', 'lines.product.salesUnit:id,abbreviation', 'lines.product.baseUnit:id,abbreviation']);
@@ -88,21 +89,26 @@ class OrderController extends Controller
                 'warehouse' => $order->warehouse_id ? ($names[$order->warehouse_id] ?? null) : null, 'address' => $order->delivery_address, 'notes' => $order->notes,
                 'from_quote' => $order->quotation_id !== null, 'salesperson_id' => $order->salesperson_id,
                 'subtotal' => (string) $order->subtotal, 'tax' => (string) $order->tax_total, 'total' => (string) $order->total,
-                'lines' => SalesFormData::lines($order), 'invoices' => $invoices,
+                'lines' => SalesFormData::lines($order), 'invoices' => $invoices, 'trail' => $trail->forOrder($order),
             ],
             'warehouses' => $form['warehouses'], 'salespeople' => Salesperson::where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'viaLogistics' => $this->deliveries->enabledFor($company),
+            // A draft edits in place, so it needs the same pick-lists as a new order.
+            ...($order->status === SalesOrder::DRAFT ? ['customers' => $form['customers'], 'products' => $form['products']] : []),
         ]);
     }
 
     public function update(Request $request, SalesOrder $order): RedirectResponse
     {
         $data = $request->validate([
+            'contact_id' => ['sometimes', 'integer'], 'order_date' => ['sometimes', 'date'],
             'salesperson_id' => ['nullable', 'integer', Rule::exists('salespeople', 'id')->where('company_id', $this->company()->id)->where('is_active', true)],
-            'delivery_date' => ['nullable', 'date', 'after_or_equal:'.$order->order_date->toDateString()],
+            'delivery_date' => ['nullable', 'date', 'after_or_equal:'.($request->input('order_date') ?: $order->order_date->toDateString())],
             'warehouse_id' => ['nullable', 'integer'], 'delivery_address' => ['nullable', 'string', 'max:255'], 'notes' => ['nullable', 'string', 'max:255'],
+            'lines' => ['sometimes', 'array', 'min:1'], 'lines.*.product_id' => ['required', 'integer'], 'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'],
+            'lines.*.unit_price' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
         ]);
-        $this->guard(fn () => $this->service->update($order, $data), 'status');
+        $this->guard(fn () => $this->service->update($order, $data), isset($data['lines']) ? 'lines' : 'status');
         Toast::success("{$order->number} saved.");
 
         return back();

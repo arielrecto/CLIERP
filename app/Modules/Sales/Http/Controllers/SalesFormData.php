@@ -32,13 +32,13 @@ final class SalesFormData
         return ['customers' => $customers, 'products' => $products, 'warehouses' => $this->warehouses->enabledFor($company) ? $this->warehouses->active($company) : []];
     }
 
-    /** @return list<array{sku: string|null, name: string|null, unit: string|null, quantity: string, free: string, price: string, amount: string, tax: string, rule: string|null, delivered: string}> */
+    /** @return list<array{product_id: int, sku: string|null, name: string|null, unit: string|null, quantity: string, free: string, price: string, amount: string, tax: string, rule: string|null, delivered: string}> */
     public static function lines(SalesOrder|Quotation $doc): array
     {
         $out = [];
         foreach ($doc->lines as $l) {
             $out[] = [
-                'sku' => $l->product?->sku, 'name' => $l->product?->name, 'unit' => ($l->product->salesUnit ?? $l->product->baseUnit)->abbreviation,
+                'product_id' => $l->product_id, 'sku' => $l->product?->sku, 'name' => $l->product?->name, 'unit' => ($l->product->salesUnit ?? $l->product->baseUnit)->abbreviation,
                 'quantity' => (string) $l->quantity, 'free' => (string) $l->free_quantity, 'price' => (string) $l->unit_price, 'amount' => (string) $l->amount, 'tax' => (string) $l->tax, 'rule' => $l->rule_name,
                 'delivered' => $l instanceof SalesOrderLine ? (string) $l->delivered_quantity : '0.0000',
             ];

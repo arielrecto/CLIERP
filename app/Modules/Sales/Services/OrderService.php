@@ -11,6 +11,7 @@ use App\Modules\Foundation\Events\GoodsDelivered;
 use App\Modules\Foundation\Models\Company;
 use App\Modules\Foundation\Services\ActivityLogger;
 use App\Modules\Foundation\Services\DocumentNumberGenerator;
+use App\Modules\Foundation\Support\LineSummary;
 use App\Modules\Sales\Models\CustomerProfile;
 use App\Modules\Sales\Models\SalesOrder;
 use App\Modules\Sales\Models\SalesOrderLine;
@@ -67,20 +68,40 @@ class OrderService
     }
 
     /**
-     * A draft's delivery details can still change; once approved, stock and credit are set aside against them.
+     * A draft can still change in full: customer, dates, delivery details and its item lines, re-priced by the
+     * price rules. Sending no lines keeps them. Once approved, stock and credit are set aside against them.
      *
      * @param  array<string, mixed>  $data
      */
     public function update(SalesOrder $order, array $data): void
     {
         $this->expect($order, [SalesOrder::DRAFT], 'Only a draft order can be changed.');
-        $order->update([
-            'salesperson_id' => (int) ($data['salesperson_id'] ?? 0) ?: null,
-            'delivery_date' => $data['delivery_date'] ?? null,
-            'warehouse_id' => (int) ($data['warehouse_id'] ?? 0) ?: $order->warehouse_id,
-            'delivery_address' => $data['delivery_address'] ?? null,
-            'notes' => $data['notes'] ?? null,
-        ]);
+        $company = Company::findOrFail($order->company_id);
+        $customerId = isset($data['contact_id']) ? $this->customer($company, (int) $data['contact_id'])->id : $order->contact_id;
+        $date = (string) ($data['order_date'] ?? $order->order_date->toDateString());
+        $rows = isset($data['lines']) ? $this->lines->build($company, (array) $data['lines'], $customerId, $date) : null;
+        $warehouseId = (int) ($data['warehouse_id'] ?? 0) ?: $order->warehouse_id;
+        if ($warehouseId !== null && $warehouseId !== $order->warehouse_id && ! collect($this->warehouses->active($company))->contains('id', $warehouseId)) {
+            throw new SalesException('Choose a warehouse that is in use.');
+        }
+
+        DB::transaction(function () use ($order, $data, $customerId, $date, $rows, $warehouseId) {
+            $header = [
+                'contact_id' => $customerId, 'order_date' => $date,
+                'salesperson_id' => (int) ($data['salesperson_id'] ?? 0) ?: null, 'delivery_date' => $data['delivery_date'] ?? null,
+                'warehouse_id' => $warehouseId, 'delivery_address' => $data['delivery_address'] ?? null, 'notes' => $data['notes'] ?? null,
+            ];
+            if ($rows !== null) {
+                $before = LineSummary::of($order->lines()->with('product:id,sku')->get());
+                $order->lines()->delete();
+                foreach ($rows as $r) {
+                    $order->lines()->create($r + ['delivered_quantity' => '0']);
+                }
+                $header += SalesMath::totals($rows);
+                $this->log->itemsChanged($order, $before, LineSummary::of($order->lines()->with('product:id,sku')->get()));
+            }
+            $order->update($header);
+        });
     }
 
     public function approve(Company $company, User $user, SalesOrder $order): void

@@ -9,6 +9,7 @@ import RecordField from '@/components/foundation/record/RecordField.vue';
 import RecordLine from '@/components/foundation/record/RecordLine.vue';
 import RecordSection from '@/components/foundation/record/RecordSection.vue';
 import RecordTotals from '@/components/foundation/record/RecordTotals.vue';
+import RecordTrail, { type TrailStep } from '@/components/foundation/record/RecordTrail.vue';
 import RecordSheet from '@/components/foundation/record/RecordSheet.vue';
 import StatusPill from '@/components/foundation/StatusPill.vue';
 import { Button } from '@/components/ui/button';
@@ -19,9 +20,9 @@ import { formatMoney, label } from '@/lib/format';
 
 type Req = {
     id: number; number: string; department: string; need_by: string | null; status: string; total: string; notes: string | null; decision_note: string | null; approver: string | null;
-    can_decide: boolean; lines: { sku: string; name: string; quantity: string; unit_price: string }[]; order: { id: number; number: string } | null;
+    can_decide: boolean; lines: { product_id: number; sku: string; name: string; quantity: string; unit_price: string }[]; order: { id: number; number: string } | null; trail?: TrailStep[];
 };
-const props = defineProps<{ requisition: Req | null; vendors: { id: number; name: string }[]; products?: { id: number; sku: string; name: string }[] }>();
+const props = defineProps<{ requisition: Req | null; vendors: { id: number; name: string }[]; products?: { id: number; sku: string; name: string; unit?: string | null }[] }>();
 const isNew = computed(() => props.requisition === null);
 const BLANK: Req = { id: 0, number: '', department: '', need_by: null, status: 'draft', total: '0', notes: null, decision_note: null, approver: null, can_decide: false, lines: [], order: null };
 const { can } = usePermissions();
@@ -32,14 +33,17 @@ const canEdit = computed(() => (isNew.value || r.value.status === 'draft') && ca
 const tabs = computed(() => isNew.value ? [] : [{ key: 'details', label: 'Details' }, { key: 'lines', label: 'Items' }]);
 const tab = ref('details');
 
-const fields = () => ({ department: r.value.department, need_by: r.value.need_by ?? '', notes: r.value.notes ?? '' });
+// One form holds the header and the item lines, new or saved, so any change brings up Save.
+const fields = () => ({
+    department: r.value.department, need_by: r.value.need_by ?? '', notes: r.value.notes ?? '',
+    lines: (isNew.value ? [{ product_id: '', quantity: '', unit_price: '', tax_rate: '0' }] : r.value.lines.map((l) => ({ product_id: String(l.product_id), quantity: String(Number(l.quantity)), unit_price: String(Number(l.unit_price)), tax_rate: '0' }))) as DocLine[],
+});
 const form = useForm(fields());
-const newLines = ref<DocLine[]>([{ product_id: '', quantity: '', unit_price: '', tax_rate: '0' }]);
 const lineErrors = computed(() => Object.entries(form.errors).filter(([k]) => k.startsWith('lines')).map(([, m]) => m).join(' '));
-const estimate = computed(() => newLines.value.reduce((s, l) => s + Number(l.quantity || 0) * Number(l.unit_price || 0), 0));
+const estimate = computed(() => form.lines.reduce((s, l) => s + Number(l.quantity || 0) * Number(l.unit_price || 0), 0));
 form.transform((d) => ({
     ...d, need_by: d.need_by || null, notes: d.notes || null,
-    ...(isNew.value ? { lines: newLines.value.filter((l) => l.product_id).map((l) => ({ product_id: Number(l.product_id), quantity: l.quantity, unit_price: l.unit_price || 0 })) } : {}),
+    lines: d.lines.filter((l) => l.product_id).map((l) => ({ product_id: Number(l.product_id), quantity: l.quantity, unit_price: l.unit_price || 0 })),
 }));
 const save = () => isNew.value
     ? form.post('/purchasing/requisitions')
@@ -58,13 +62,14 @@ const reject = () => { if (note.value) { act('reject', { note: note.value }); re
 <template>
     <Head :title="isNew ? 'New requisition' : r.number" />
     <div class="p-4 md:p-6">
-        <RecordSheet v-model:tab="tab" :title="isNew ? 'New requisition' : r.number" :initials="isNew ? '+' : r.department.slice(0, 2)" tone="sage" :tabs="tabs" :creating="isNew" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
+        <RecordSheet :history="isNew ? null : { type: 'requisition', id: r.id }" v-model:tab="tab" :title="isNew ? 'New requisition' : r.number" :initials="isNew ? '+' : r.department.slice(0, 2)" tone="sage" :tabs="tabs" :creating="isNew" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
             <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/purchasing/requisitions" class="underline">Requisitions</Link> / {{ isNew ? 'New' : r.number }}</p></template>
             <template v-if="!isNew" #lines>
                 <RecordLine :icon="Building2">{{ r.department }}</RecordLine>
                 <RecordLine :icon="CalendarDays">{{ r.need_by ? `Need by ${r.need_by}` : 'No date needed' }}</RecordLine>
                 <RecordLine :icon="Wallet">{{ money(r.total) }} <span class="text-muted-foreground">estimate</span></RecordLine>
             </template>
+            <template v-if="!isNew && r.trail" #trail><RecordTrail :steps="r.trail" current="requisition" /></template>
             <template v-if="!isNew" #status>
                 <StatusPill :status="tone(r.status)" /><span class="text-sm text-muted-foreground" data-testid="pr-status">{{ label(r.status) }}</span>
                 <div class="flex flex-wrap justify-end gap-2">
@@ -83,7 +88,7 @@ const reject = () => { if (note.value) { act('reject', { note: note.value }); re
                 </RecordSection>
                 <RecordSection title="Items">
                     <p class="text-sm text-muted-foreground">List what is needed and an estimated VAT-exclusive price per unit.</p>
-                    <RecordLines v-model="newLines" :products="products ?? []" price="Est. price" :error="lineErrors" />
+                    <RecordLines v-model="form.lines" :products="products ?? []" price="Est. price" :error="lineErrors" />
                     <RecordTotals :rows="[{ label: 'Estimated total', value: money(estimate) }]" />
                 </RecordSection>
             </template>
@@ -103,11 +108,10 @@ const reject = () => { if (note.value) { act('reject', { note: note.value }); re
             </template>
 
             <RecordSection v-else title="Items">
-                <div class="overflow-x-auto"><table class="w-full min-w-[420px] text-sm">
-                    <thead class="text-left text-muted-foreground"><tr><th class="py-2 font-medium">Item</th><th class="py-2 text-right font-medium">Quantity</th><th class="py-2 text-right font-medium">Est. price</th></tr></thead>
-                    <tbody><tr v-for="(l, i) in r.lines" :key="i" class="border-t"><td class="py-2"><span class="font-mono">{{ l.sku }}</span> {{ l.name }}</td><td class="py-2 text-right tabular-nums">{{ Number(l.quantity) }}</td><td class="py-2 text-right tabular-nums">{{ money(l.unit_price) }}</td></tr></tbody>
-                </table></div>
-                <RecordTotals :rows="[{ label: 'Estimated total', value: money(r.total) }]" />
+                <p v-if="canEdit" class="text-sm text-muted-foreground">Double-click an item to change it; edit quantities and prices where they stand.</p>
+                <RecordLines v-if="canEdit" v-model="form.lines" :products="products ?? []" price="Est. price" :error="lineErrors" />
+                <RecordLines v-else :model-value="form.lines" :products="r.lines.map((l) => ({ id: l.product_id, sku: l.sku, name: l.name }))" price="Est. price" readonly />
+                <RecordTotals :rows="[{ label: 'Estimated total', value: money(canEdit ? estimate : r.total) }]" />
             </RecordSection>
         </RecordSheet>
 

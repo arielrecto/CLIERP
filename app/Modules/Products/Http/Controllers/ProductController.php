@@ -85,7 +85,6 @@ class ProductController extends Controller
     public function update(Request $request, Product $product): RedirectResponse
     {
         $product->update($this->validated($request, $product));
-        $this->log->log('product.updated', "Updated product {$product->sku}", $product);
         Toast::success('Product saved.');
 
         return back();

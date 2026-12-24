@@ -55,7 +55,7 @@ const initials = computed(() => c.value.name.split(/[ ,.]+/).filter(Boolean).sli
 <template>
     <Head :title="isNew ? 'New contact' : c.name" />
     <div class="p-4 md:p-6">
-        <RecordSheet v-model:tab="tab" v-model:title="form.name" :editable="canEdit" :title-error="form.errors.name" :initials="initials" :image="c.image ?? null" :file-owner="isNew ? null : { type: 'contact', id: c.id }" :round="c.kind === 'person'" tone="sage" :tabs="tabs" :dirty="form.isDirty" :creating="isNew" title-placeholder="Contact name" :processing="form.processing" @save="save" @discard="discard">
+        <RecordSheet :history="isNew ? null : { type: 'contact', id: c.id }" v-model:tab="tab" v-model:title="form.name" :editable="canEdit" :title-error="form.errors.name" :initials="initials" :image="c.image ?? null" :file-owner="isNew ? null : { type: 'contact', id: c.id }" :round="c.kind === 'person'" tone="sage" :tabs="tabs" :dirty="form.isDirty" :creating="isNew" title-placeholder="Contact name" :processing="form.processing" @save="save" @discard="discard">
             <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/contacts" class="underline">Contacts</Link><template v-if="c.parent"> / <Link :href="`/contacts/${c.parent_id}`" class="underline">{{ c.parent }}</Link></template> / {{ isNew ? 'New contact' : c.name }}</p></template>
             <template #lines>
                 <RecordLine :icon="c.kind === 'company' ? Building2 : User">{{ label(c.kind) }}<template v-if="c.parent"> · {{ c.parent }}</template></RecordLine>

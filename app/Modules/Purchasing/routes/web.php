@@ -33,6 +33,7 @@ Route::middleware(['web', 'auth', 'verified', 'module:purchasing'])->prefix('pur
     Route::get('rfqs/create', [RfqController::class, 'create'])->middleware('can:purchasing.rfqs.manage')->name('rfqs.create');
     Route::get('rfqs/{rfq}', [RfqController::class, 'show'])->whereNumber('rfq')->middleware('can:purchasing.rfqs.view')->name('rfqs.show');
     Route::put('rfqs/{rfq}', [RfqController::class, 'update'])->whereNumber('rfq')->middleware('can:purchasing.rfqs.manage')->name('rfqs.update');
+    Route::get('rfqs/{rfq}/quotations/{quotation}', [RfqController::class, 'quotation'])->whereNumber(['rfq', 'quotation'])->middleware('can:purchasing.rfqs.view')->name('rfqs.quotation');
     Route::post('rfqs/{rfq}/quotations/{quotation}', [RfqController::class, 'quote'])->middleware('can:purchasing.rfqs.manage')->name('rfqs.quote');
     Route::post('rfqs/{rfq}/quotations/{quotation}/award', [RfqController::class, 'award'])->middleware(['can:purchasing.rfqs.manage', 'can:purchasing.orders.create'])->name('rfqs.award');
     Route::post('rfqs/{rfq}/close', [RfqController::class, 'close'])->middleware('can:purchasing.rfqs.manage')->name('rfqs.close');

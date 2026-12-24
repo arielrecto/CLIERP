@@ -77,7 +77,6 @@ class CompanyController extends Controller
         $company->update(collect($data)->except(self::SETTING_KEYS)->all() + [
             'settings' => array_merge($company->settings ?? [], collect($data)->only(self::SETTING_KEYS)->all()),
         ]);
-        $this->log->log('company.updated', "Updated company {$company->name}", $company, $company->getChanges(), $company);
 
         Toast::success('Company saved.');
 

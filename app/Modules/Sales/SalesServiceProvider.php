@@ -5,11 +5,16 @@ namespace App\Modules\Sales;
 use App\Models\User;
 use App\Modules\Foundation\Events\GoodsDelivered;
 use App\Modules\Foundation\Models\Company;
+use App\Modules\Foundation\Services\Attachables;
 use App\Modules\Foundation\Services\ModuleRegistry;
 use App\Modules\Foundation\Support\ModuleDefinition;
 use App\Modules\Foundation\Support\ReservationBook;
 use App\Modules\Foundation\Support\TaxableLedger;
 use App\Modules\Sales\Listeners\RecordOrderDelivery;
+use App\Modules\Sales\Models\Quotation;
+use App\Modules\Sales\Models\SalesInvoice;
+use App\Modules\Sales\Models\SalesOrder;
+use App\Modules\Sales\Models\Salesperson;
 use App\Modules\Sales\Services\DashboardWidgets;
 use App\Modules\Sales\Services\OrderReservations;
 use App\Modules\Sales\Services\SalesTaxEntries;
@@ -30,6 +35,11 @@ class SalesServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $types = $this->app->make(Attachables::class);
+        $types->register('quotation', Quotation::class, 'sales.quotations.view', 'sales.quotations.manage');
+        $types->register('sales_order', SalesOrder::class, 'sales.orders.view', 'sales.orders.create');
+        $types->register('sales_invoice', SalesInvoice::class, 'sales.invoices.view', 'sales.invoices.create');
+        $types->register('salesperson', Salesperson::class, 'sales.salespeople.view', 'sales.salespeople.manage');
         Event::listen(GoodsDelivered::class, RecordOrderDelivery::class);
         $this->loadMigrationsFrom(__DIR__.'/Database/migrations');
         $this->loadRoutesFrom(__DIR__.'/routes/web.php');

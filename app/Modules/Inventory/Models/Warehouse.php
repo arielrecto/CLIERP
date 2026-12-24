@@ -2,6 +2,7 @@
 
 namespace App\Modules\Inventory\Models;
 
+use App\Modules\Foundation\Concerns\Audited;
 use App\Modules\Foundation\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Model;
 
@@ -16,7 +17,7 @@ use Illuminate\Database\Eloquent\Model;
  */
 class Warehouse extends Model
 {
-    use BelongsToCompany;
+    use Audited, BelongsToCompany;
 
     protected $fillable = ['company_id', 'code', 'name', 'address', 'is_default', 'is_active'];
 

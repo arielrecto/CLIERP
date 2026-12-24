@@ -1,93 +1,52 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
-import { computed, ref } from 'vue';
-import FormField from '@/components/foundation/FormField.vue';
-import NativeSelect from '@/components/foundation/NativeSelect.vue';
+import { computed } from 'vue';
 import PageHeader from '@/components/foundation/PageHeader.vue';
 import Pagination from '@/components/foundation/Pagination.vue';
-import SectionCard from '@/components/foundation/SectionCard.vue';
 import StatusPill from '@/components/foundation/StatusPill.vue';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { usePermissions } from '@/composables/usePermissions';
 import { formatMoney } from '@/lib/format';
 import type { Paginated } from '@/types';
 
-type Quote = { id: number; vendor: string | null; status: string; lead_time_days: number | null; tax_rate: string; payment_term_id: number | null; notes: string | null; total: string | null; lowest: boolean; prices: Record<string, string> };
-type Rfq = { id: number; number: string; status: string; reply_by: string; notes: string | null; requisition_id: number | null; purchase_order_id: number | null; lines: { id: number; sku: string | null; name: string | null; quantity: string }[]; quotations: Quote[] };
-const props = defineProps<{
-    rfqs: Paginated<Rfq>; terms: { id: number; name: string }[];
-}>();
+type Quote = { id: number; vendor: string | null; status: string; total: string | null; lowest: boolean };
+type Rfq = { id: number; number: string; status: string; reply_by: string; lines: { id: number; name: string | null; quantity: string }[]; quotations: Quote[] };
+const props = defineProps<{ rfqs: Paginated<Rfq> }>();
 const { can } = usePermissions();
 const manage = computed(() => can('purchasing.rfqs.manage'));
 
-const quoting = ref<{ rfq: Rfq; quote: Quote } | null>(null);
-const qForm = useForm({ lead_time_days: '', payment_term_id: '', tax_rate: '12', notes: '', prices: {} as Record<string, string> });
-function openQuote(rfq: Rfq, quote: Quote) {
-    qForm.clearErrors();
-    qForm.defaults({ lead_time_days: quote.lead_time_days?.toString() ?? '', payment_term_id: quote.payment_term_id?.toString() ?? '', tax_rate: quote.status === 'invited' ? '12' : quote.tax_rate, notes: quote.notes ?? '', prices: { ...quote.prices } }).reset();
-    quoting.value = { rfq, quote };
-}
-function saveQuote() {
-    if (!quoting.value) return;
-    qForm.transform((d) => ({ ...d, lead_time_days: d.lead_time_days || null, payment_term_id: d.payment_term_id || null, notes: d.notes || null })).post(`/purchasing/rfqs/${quoting.value.rfq.id}/quotations/${quoting.value.quote.id}`, { preserveScroll: true, onSuccess: () => (quoting.value = null) });
-}
-const award = (r: Rfq, q: Quote) => router.post(`/purchasing/rfqs/${r.id}/quotations/${q.id}/award`, {}, { preserveScroll: true });
-const closeRfq = (r: Rfq) => router.post(`/purchasing/rfqs/${r.id}/close`, {}, { preserveScroll: true });
+// The list only finds an RFQ: recording, comparing and approving quotations all happen on its sheet.
+const rows = computed(() => props.rfqs.data.map((r) => {
+    const quoted = r.quotations.filter((q) => q.status !== 'invited');
+    const best = quoted.reduce<Quote | null>((b, q) => (q.total !== null && (b === null || Number(q.total) < Number(b.total))) ? q : b, null);
+    return { ...r, quoted: quoted.length, best };
+}));
 </script>
 
 <template>
     <Head title="RFQs and quotations" />
     <div class="flex flex-col gap-6 p-4 md:p-6">
-        <PageHeader title="RFQs and vendor quotations" description="Ask several vendors for a price, record what each one offers, compare them side by side, and award the best to a draft purchase order. Lowest price is not always the pick: lead time and VAT count too.">
+        <PageHeader title="RFQs and vendor quotations" description="Ask several vendors for a price, record what each one offers, compare them side by side, and approve the best into a purchase order. Open an RFQ to work on it.">
             <Button v-if="manage" as-child><Link href="/purchasing/rfqs/create" data-testid="new-rfq"><Plus /> New RFQ</Link></Button>
         </PageHeader>
 
-        <SectionCard v-for="r in rfqs.data" :key="r.id" :title="r.number" :subtitle="`Reply by ${r.reply_by}`">
-            <div class="mb-3 flex flex-wrap items-center gap-2" :data-testid="`rfq-${r.number}`">
-                <Link :href="`/purchasing/rfqs/${r.id}`" class="font-mono text-sm hover:underline" data-testid="rfq-link">{{ r.number }}</Link><StatusPill :status="r.status" />
-                <span class="text-sm text-muted-foreground">{{ r.lines.map((l) => `${l.name} × ${Number(l.quantity)}`).join(', ') }}</span>
-                <Button v-if="manage && r.status === 'open'" size="sm" variant="ghost" class="ml-auto" @click="closeRfq(r)">Close without award</Button>
-            </div>
-            <div class="overflow-x-auto">
-                <table class="w-full min-w-[640px] text-sm">
-                    <thead class="border-b text-left text-muted-foreground"><tr><th class="p-2 font-medium">Vendor</th><th class="p-2 text-right font-medium">Total (before VAT)</th><th class="p-2 font-medium">Lead time</th><th class="p-2 font-medium">VAT</th><th class="p-2 font-medium">Status</th><th class="p-2" /></tr></thead>
-                    <tbody>
-                        <tr v-for="q in r.quotations" :key="q.id" class="border-b last:border-0" :class="q.lowest ? 'bg-primary/5' : ''" :data-testid="`quote-${r.number}-${q.vendor}`">
-                            <td class="p-2 font-medium">{{ q.vendor }}<span v-if="q.lowest" class="ml-2 rounded-full bg-primary/15 px-2 py-0.5 text-xs text-primary">Lowest</span></td>
-                            <td class="p-2 text-right tabular-nums">{{ q.total ? formatMoney(Number(q.total)) : '—' }}</td>
-                            <td class="p-2">{{ q.lead_time_days != null ? `${q.lead_time_days} days` : '—' }}</td>
-                            <td class="p-2">{{ q.status === 'invited' ? '—' : `${Number(q.tax_rate)}%` }}</td>
-                            <td class="p-2"><StatusPill :status="q.status" /></td>
-                            <td class="p-2"><div class="flex justify-end gap-2">
-                                <Button v-if="manage && r.status === 'open'" size="sm" variant="outline" :data-testid="`record-${q.vendor}`" @click="openQuote(r, q)">{{ q.status === 'invited' ? 'Record quotation' : 'Edit' }}</Button>
-                                <Button v-if="manage && r.status === 'open' && q.status === 'received' && can('purchasing.orders.create')" size="sm" :data-testid="`award-${q.vendor}`" @click="award(r, q)">Award</Button>
-                            </div></td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-            <p v-if="r.purchase_order_id" class="mt-3 text-sm text-muted-foreground">Awarded: a draft purchase order was created. <a class="underline" href="/purchasing/orders">Open purchase orders</a></p>
-        </SectionCard>
-        <p v-if="!rfqs.data.length" class="rounded-2xl border bg-card p-6 text-center text-sm text-muted-foreground">No requests for quotation yet.</p>
+        <div class="overflow-x-auto rounded-2xl border bg-card">
+            <table class="w-full min-w-[760px] text-sm">
+                <thead class="border-b text-left text-muted-foreground"><tr><th class="p-3 font-medium">Number</th><th class="p-3 font-medium">Items</th><th class="p-3 font-medium">Reply by</th><th class="p-3 font-medium">Quoted</th><th class="p-3 text-right font-medium">Best total (before VAT)</th><th class="p-3 font-medium">Status</th></tr></thead>
+                <tbody>
+                    <tr v-for="r in rows" :key="r.id" class="border-b last:border-0" :data-testid="`rfq-${r.number}`">
+                        <td class="p-3 font-mono"><Link :href="`/purchasing/rfqs/${r.id}`" class="hover:underline" data-testid="rfq-link">{{ r.number }}</Link></td>
+                        <td class="max-w-xs truncate p-3">{{ r.lines.map((l) => `${l.name} × ${Number(l.quantity)}`).join(', ') }}</td>
+                        <td class="p-3">{{ r.reply_by }}</td>
+                        <td class="p-3 tabular-nums">{{ r.quoted }} of {{ r.quotations.length }}</td>
+                        <td class="p-3 text-right tabular-nums">{{ r.best ? formatMoney(Number(r.best.total)) : '—' }}<span v-if="r.best" class="block text-xs text-muted-foreground">{{ r.best.vendor }}</span></td>
+                        <td class="p-3"><StatusPill :status="r.status" /></td>
+                    </tr>
+                    <tr v-if="!rows.length"><td colspan="6" class="p-6 text-center text-muted-foreground">No requests for quotation yet.</td></tr>
+                </tbody>
+            </table>
+        </div>
         <Pagination :page="rfqs" />
-
-        <Dialog :open="!!quoting" @update:open="(v) => !v && (quoting = null)">
-            <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-                <DialogHeader><DialogTitle>Quotation from {{ quoting?.quote.vendor }}</DialogTitle><DialogDescription>{{ quoting?.rfq.number }}. A price per unit for every item, before VAT.</DialogDescription></DialogHeader>
-                <form v-if="quoting" class="grid gap-4" @submit.prevent="saveQuote">
-                    <FormField v-for="l in quoting.rfq.lines" :key="l.id" :label="`${l.name} × ${Number(l.quantity)}`" :for="`qp-${l.id}`"><Input :id="`qp-${l.id}`" v-model="qForm.prices[l.id]" type="number" min="0" step="0.0001" required /></FormField>
-                    <div class="grid gap-4 sm:grid-cols-3">
-                        <FormField label="Lead time (days)" for="q-lead"><Input id="q-lead" v-model="qForm.lead_time_days" type="number" min="0" step="1" /></FormField>
-                        <FormField label="VAT %" for="q-vat"><Input id="q-vat" v-model="qForm.tax_rate" type="number" min="0" max="100" step="0.01" /></FormField>
-                        <FormField label="Terms" for="q-terms"><NativeSelect id="q-terms" v-model="qForm.payment_term_id" :options="[{ value: '', label: '—' }, ...terms.map((t) => ({ value: String(t.id), label: t.name }))]" /></FormField>
-                    </div>
-                    <p v-if="qForm.errors.prices" class="text-sm text-red-600" role="alert">{{ qForm.errors.prices }}</p>
-                    <DialogFooter><Button type="button" variant="outline" @click="quoting = null">Cancel</Button><Button type="submit" :disabled="qForm.processing" data-testid="save-quotation">Save quotation</Button></DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
     </div>
 </template>

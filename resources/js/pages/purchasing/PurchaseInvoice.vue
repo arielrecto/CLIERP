@@ -6,6 +6,7 @@ import RecordField from '@/components/foundation/record/RecordField.vue';
 import RecordLine from '@/components/foundation/record/RecordLine.vue';
 import RecordSection from '@/components/foundation/record/RecordSection.vue';
 import RecordTotals from '@/components/foundation/record/RecordTotals.vue';
+import RecordTrail, { type TrailStep } from '@/components/foundation/record/RecordTrail.vue';
 import RecordSheet from '@/components/foundation/record/RecordSheet.vue';
 import StatusPill from '@/components/foundation/StatusPill.vue';
 import { Button } from '@/components/ui/button';
@@ -17,6 +18,7 @@ type Invoice = {
     id: number; invoice_no: string; vendor: string; vendor_id: number; order: { id: number; number: string } | null; date: string; due: string | null; status: string; subtotal: string; vat: string;
     total: string; ewt_rate: string; ewt: string; net: string; paid: string; balance: string; issues: string[]; journal: string | null;
     lines: { sku: string; name: string; quantity: string; unit_price: string; amount: string }[]; payments: { number: string; date: string | null; amount: string }[];
+    trail: TrailStep[];
 };
 type BLine = { id: number; sku: string; name: string; unit_price: string; accepted: string; invoiced: string; billable: string };
 type Billable = { id: number; number: string; vendor: string; ewt_rate: string | null; lines: BLine[] };
@@ -24,7 +26,7 @@ const props = defineProps<{ invoice: Invoice | null; invoiceable?: Billable[]; t
 const isNew = computed(() => props.invoice === null);
 const BLANK: Invoice = {
     id: 0, invoice_no: '', vendor: '', vendor_id: 0, order: null, date: '', due: null, status: 'on_hold', subtotal: '0', vat: '0', total: '0', ewt_rate: '0', ewt: '0', net: '0', paid: '0',
-    balance: '0', issues: [], journal: null, lines: [], payments: [],
+    balance: '0', issues: [], journal: null, lines: [], payments: [], trail: [],
 };
 const { can } = usePermissions();
 const i = computed(() => props.invoice ?? BLANK);
@@ -53,13 +55,14 @@ const release = () => router.post(`/purchasing/invoices/${i.value.id}/release`, 
 <template>
     <Head :title="isNew ? 'Record vendor invoice' : i.invoice_no" />
     <div class="p-4 md:p-6">
-        <RecordSheet v-model:tab="tab" :title="isNew ? 'Record vendor invoice' : i.invoice_no" tone="sage" :tabs="tabs" :creating="isNew" :processing="form.processing" @save="save" @discard="discard">
+        <RecordSheet :history="isNew ? null : { type: 'purchase_invoice', id: i.id }" v-model:tab="tab" :title="isNew ? 'Record vendor invoice' : i.invoice_no" tone="sage" :tabs="tabs" :creating="isNew" :processing="form.processing" @save="save" @discard="discard">
             <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/purchasing/invoices" class="underline">Purchase invoices</Link> / {{ isNew ? 'New' : i.invoice_no }}</p></template>
             <template v-if="!isNew" #lines>
                 <RecordLine :icon="Store"><Link :href="`/contacts/${i.vendor_id}`" class="underline">{{ i.vendor }}</Link></RecordLine>
                 <RecordLine :icon="CalendarDays">{{ i.date }}<template v-if="i.due"> · due {{ i.due }}</template></RecordLine>
                 <RecordLine :icon="Wallet">{{ money(i.total) }} · <b>net payable {{ money(i.net) }}</b></RecordLine>
             </template>
+            <template v-if="!isNew && i.trail.length" #trail><RecordTrail :steps="i.trail" current="bill" /></template>
             <template v-if="!isNew" #status>
                 <StatusPill :status="i.status === 'posted' ? 'active' : 'closed'" /><span class="text-sm text-muted-foreground" data-testid="bill-status">{{ i.status === 'posted' ? 'Matched' : 'On hold' }}</span>
                 <Button v-if="i.status === 'on_hold' && can('purchasing.invoices.override')" size="sm" variant="outline" data-testid="release-bill" @click="release">Release</Button>

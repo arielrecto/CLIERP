@@ -8,6 +8,7 @@ import RecordField from '@/components/foundation/record/RecordField.vue';
 import RecordLine from '@/components/foundation/record/RecordLine.vue';
 import RecordSection from '@/components/foundation/record/RecordSection.vue';
 import RecordTotals from '@/components/foundation/record/RecordTotals.vue';
+import RecordTrail, { type TrailStep } from '@/components/foundation/record/RecordTrail.vue';
 import RecordSheet from '@/components/foundation/record/RecordSheet.vue';
 import StatusPill from '@/components/foundation/StatusPill.vue';
 import { Button } from '@/components/ui/button';
@@ -16,21 +17,22 @@ import { Input } from '@/components/ui/input';
 import { usePermissions } from '@/composables/usePermissions';
 import { formatMoney, label } from '@/lib/format';
 
-type Line = { sku: string; name: string; unit: string | null; quantity: string; unit_price: string; tax_rate: string; amount: string; accepted: string; invoiced: string };
+type Line = { product_id: number; sku: string; name: string; unit: string | null; quantity: string; unit_price: string; tax_rate: string; amount: string; accepted: string; invoiced: string };
 type Order = {
     id: number; number: string; vendor: string; vendor_id: number; date: string; expected: string | null; status: string; subtotal: string; tax_total: string; total: string;
     notes: string | null; decision_note: string | null; payment_term_id: number | null; approver: string | null; can_decide: boolean; lines: Line[];
     receipts: { id: number; number: string; date: string; note: string | null }[];
     invoices: { id: number; number: string; date: string; due: string | null; status: string; total: string; balance: string }[];
+    trail: TrailStep[];
 };
 const props = defineProps<{
     order: Order | null; terms: { id: number; name: string }[];
-    vendors?: { id: number; name: string; payment_term_id: number | null }[]; products?: { id: number; sku: string; name: string }[]; today?: string;
+    vendors?: { id: number; name: string; payment_term_id: number | null }[]; products?: { id: number; sku: string; name: string; unit?: string | null }[]; today?: string;
 }>();
 const isNew = computed(() => props.order === null);
 const BLANK: Order = {
     id: 0, number: '', vendor: '', vendor_id: 0, date: '', expected: null, status: 'draft', subtotal: '0', tax_total: '0', total: '0', notes: null, decision_note: null,
-    payment_term_id: null, approver: null, can_decide: false, lines: [], receipts: [], invoices: [],
+    payment_term_id: null, approver: null, can_decide: false, lines: [], receipts: [], invoices: [], trail: [],
 };
 const { can } = usePermissions();
 const o = computed(() => props.order ?? BLANK);
@@ -42,13 +44,17 @@ const canEdit = computed(() => (isNew.value || o.value.status === 'draft') && ca
 const tabs = computed(() => isNew.value ? [] : [{ key: 'details', label: 'Details' }, { key: 'lines', label: 'Items' }, { key: 'documents', label: 'Receipts & bills' }]);
 const tab = ref('details');
 
-const fields = () => ({ vendor_id: '', order_date: props.today ?? '', expected_date: o.value.expected ?? '', payment_term_id: o.value.payment_term_id ? String(o.value.payment_term_id) : '', notes: o.value.notes ?? '' });
+// One form holds the header and the item lines, new or saved, so any change brings up Save.
+const fields = () => ({
+    vendor_id: isNew.value ? '' : String(o.value.vendor_id), order_date: isNew.value ? (props.today ?? '') : o.value.date,
+    expected_date: o.value.expected ?? '', payment_term_id: o.value.payment_term_id ? String(o.value.payment_term_id) : '', notes: o.value.notes ?? '',
+    lines: (isNew.value ? [{ product_id: '', quantity: '', unit_price: '', tax_rate: '12' }] : o.value.lines.map((l) => ({ product_id: String(l.product_id), quantity: String(Number(l.quantity)), unit_price: String(Number(l.unit_price)), tax_rate: String(Number(l.tax_rate)) }))) as DocLine[],
+});
 const form = useForm(fields());
-const newLines = ref<DocLine[]>([{ product_id: '', quantity: '', unit_price: '', tax_rate: '12' }]);
 const lineErrors = computed(() => Object.entries(form.errors).filter(([k]) => k.startsWith('lines')).map(([, m]) => m).join(' '));
 const draftTotals = computed(() => {
     let sub = 0, tax = 0;
-    for (const l of newLines.value) { const a = Math.round(Number(l.quantity || 0) * Number(l.unit_price || 0) * 100) / 100; sub += a; tax += Math.round(a * Number(l.tax_rate || 0)) / 100; }
+    for (const l of form.lines) { const a = Math.round(Number(l.quantity || 0) * Number(l.unit_price || 0) * 100) / 100; sub += a; tax += Math.round(a * Number(l.tax_rate || 0)) / 100; }
     return { sub, tax, total: sub + tax };
 });
 const pickVendor = (id: string) => {
@@ -58,7 +64,7 @@ const pickVendor = (id: string) => {
 };
 form.transform((d) => ({
     ...d, expected_date: d.expected_date || null, payment_term_id: d.payment_term_id || null, notes: d.notes || null,
-    ...(isNew.value ? { lines: newLines.value.filter((l) => l.product_id).map((l) => ({ ...l, product_id: Number(l.product_id) })) } : {}),
+    lines: d.lines.filter((l) => l.product_id).map((l) => ({ ...l, product_id: Number(l.product_id) })),
 }));
 const save = () => isNew.value
     ? form.post('/purchasing/orders')
@@ -74,13 +80,14 @@ function reject() { if (note.value) { act('reject', { note: note.value }); rejec
 <template>
     <Head :title="isNew ? 'New purchase order' : o.number" />
     <div class="p-4 md:p-6">
-        <RecordSheet v-model:tab="tab" :title="isNew ? 'New purchase order' : o.number" :initials="isNew ? '+' : o.vendor.slice(0, 2)" tone="sage" :tabs="tabs" :creating="isNew" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
+        <RecordSheet :history="isNew ? null : { type: 'purchase_order', id: o.id }" v-model:tab="tab" :title="isNew ? 'New purchase order' : o.number" :initials="isNew ? '+' : o.vendor.slice(0, 2)" tone="sage" :tabs="tabs" :creating="isNew" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
             <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/purchasing/orders" class="underline">Purchase orders</Link> / {{ isNew ? 'New' : o.number }}</p></template>
             <template v-if="!isNew" #lines>
                 <RecordLine :icon="Store"><Link :href="`/contacts/${o.vendor_id}`" class="underline">{{ o.vendor }}</Link></RecordLine>
                 <RecordLine :icon="CalendarDays">Ordered {{ o.date }}<template v-if="o.expected"> · due {{ o.expected }}</template></RecordLine>
                 <RecordLine :icon="Wallet">{{ money(o.total) }} <span class="text-muted-foreground">incl. VAT</span></RecordLine>
             </template>
+            <template v-if="!isNew" #trail><RecordTrail :steps="o.trail" current="order" /></template>
             <template v-if="!isNew" #status>
                 <StatusPill :status="tone(o.status)" /><span class="text-sm text-muted-foreground" data-testid="po-status">{{ label(o.status) }}</span>
                 <div class="flex flex-wrap justify-end gap-2">
@@ -93,35 +100,32 @@ function reject() { if (note.value) { act('reject', { note: note.value }); rejec
                 </div>
             </template>
 
-            <template v-if="isNew">
+            <template v-if="isNew || tab === 'details'">
                 <RecordSection title="Order">
-                    <RecordField :model-value="form.vendor_id" label="Vendor" type="select" :options="[{ value: '', label: 'Choose a vendor…' }, ...(vendors ?? []).map((v) => ({ value: String(v.id), label: v.name }))]" :error="form.errors.vendor_id" @update:model-value="pickVendor(String($event))" />
-                    <RecordField v-model="form.order_date" label="Order date" type="date" :error="form.errors.order_date" />
-                    <RecordField v-model="form.expected_date" label="Expected delivery" type="date" :error="form.errors.expected_date" />
-                    <RecordField v-model="form.payment_term_id" label="Payment terms" type="select" :options="[{ value: '', label: 'Vendor default' }, ...terms.map((t) => ({ value: String(t.id), label: t.name }))]" />
-                    <RecordField v-model="form.notes" label="Notes" :error="form.errors.notes" />
-                </RecordSection>
-                <RecordSection title="Items">
-                    <p class="text-sm text-muted-foreground">Prices are VAT-exclusive. The VAT rate you pick is copied onto the line.</p>
-                    <RecordLines v-model="newLines" :products="products ?? []" price="Price" vat :error="lineErrors" />
-                    <RecordTotals :rows="[{ label: 'Subtotal', value: money(draftTotals.sub) }, { label: 'VAT', value: money(draftTotals.tax) }, { label: 'Total', value: money(draftTotals.total) }]" />
-                </RecordSection>
-            </template>
-
-            <template v-else-if="tab === 'details'">
-                <RecordSection title="Order">
-                    <RecordField :model-value="o.vendor" label="Vendor" readonly />
-                    <RecordField :model-value="o.date" label="Order date" readonly />
+                    <RecordField v-if="canEdit && vendors" :model-value="form.vendor_id" label="Vendor" type="select" :options="[{ value: '', label: 'Choose a vendor…' }, ...vendors.map((v) => ({ value: String(v.id), label: v.name }))]" :error="form.errors.vendor_id" @update:model-value="pickVendor(String($event))" />
+                    <RecordField v-else :model-value="o.vendor" label="Vendor" readonly />
+                    <RecordField v-model="form.order_date" label="Order date" type="date" :readonly="!canEdit" :error="form.errors.order_date" />
                     <RecordField v-model="form.expected_date" label="Expected delivery" type="date" :readonly="!canEdit" :error="form.errors.expected_date" />
                     <RecordField v-model="form.payment_term_id" label="Payment terms" type="select" :options="[{ value: '', label: 'Vendor default' }, ...terms.map((t) => ({ value: String(t.id), label: t.name }))]" :readonly="!canEdit" />
                     <RecordField v-model="form.notes" label="Notes" :readonly="!canEdit" :error="form.errors.notes" />
-                    <p v-if="!canEdit" class="text-sm text-muted-foreground">Only a draft order can be changed.</p>
+                    <p v-if="!canEdit && !isNew" class="text-sm text-muted-foreground">Only a draft order can be changed.</p>
                 </RecordSection>
-                <RecordSection title="Approval">
+                <RecordSection v-if="isNew" title="Items">
+                    <p class="text-sm text-muted-foreground">Prices are VAT-exclusive. Double-click an item to change it.</p>
+                    <RecordLines v-model="form.lines" :products="products ?? []" price="Price" vat :error="lineErrors" />
+                    <RecordTotals :rows="[{ label: 'Subtotal', value: money(draftTotals.sub) }, { label: 'VAT', value: money(draftTotals.tax) }, { label: 'Total', value: money(draftTotals.total) }]" />
+                </RecordSection>
+                <RecordSection v-else title="Approval">
                     <RecordField :model-value="o.approver ?? 'No approval needed'" label="Approver for this amount" readonly />
                     <RecordField v-if="o.decision_note" :model-value="o.decision_note" label="Decision note" readonly />
                 </RecordSection>
             </template>
+
+            <RecordSection v-else-if="tab === 'lines' && canEdit" title="Items">
+                <p class="text-sm text-muted-foreground">Prices are VAT-exclusive. Double-click an item to change it; edit quantities and prices where they stand.</p>
+                <RecordLines v-model="form.lines" :products="products ?? []" price="Price" vat :error="lineErrors" />
+                <RecordTotals :rows="[{ label: 'Subtotal', value: money(draftTotals.sub) }, { label: 'VAT', value: money(draftTotals.tax) }, { label: 'Total', value: money(draftTotals.total) }]" />
+            </RecordSection>
 
             <RecordSection v-else-if="tab === 'lines'" title="Items">
                 <div class="overflow-x-auto"><table class="w-full min-w-[640px] text-sm">

@@ -3,6 +3,7 @@
 namespace App\Modules\Purchasing\Models;
 
 use App\Modules\Contacts\Models\Contact;
+use App\Modules\Foundation\Concerns\Audited;
 use App\Modules\Foundation\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -28,7 +29,7 @@ use Illuminate\Support\Carbon;
  */
 class PurchaseOrder extends Model
 {
-    use BelongsToCompany;
+    use Audited, BelongsToCompany;
 
     public const DRAFT = 'draft';
 

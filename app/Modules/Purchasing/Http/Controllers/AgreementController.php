@@ -69,7 +69,7 @@ class AgreementController extends Controller
             'agreement' => null,
             'types' => AgreementService::TYPES,
             'vendors' => Contact::where(['is_vendor' => true, 'is_active' => true])->orderBy('name')->get(['id', 'name']),
-            'products' => Product::where(['is_active' => true, 'can_buy' => true])->orderBy('sku')->get(['id', 'sku', 'name']),
+            'products' => Product::purchaseChoices(),
             'today' => now()->toDateString(),
         ]);
     }

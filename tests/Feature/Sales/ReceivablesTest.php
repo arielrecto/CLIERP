@@ -74,6 +74,8 @@ class ReceivablesTest extends TestCase
         $this->assertSame('draft', $invoice->status);
         $this->assertSame('2026-03-12', $invoice->invoice_date->toDateString());
         $this->get("/sales/invoices/{$invoice->id}")->assertOk()->assertInertia(fn (AssertableInertia $p) => $p->component('sales/Invoice')->where('invoice.number', $invoice->number)->where('invoice.order.id', $order->id)->has('invoice.lines', 1));
+        $this->get("/sales/invoices/{$invoice->id}")->assertInertia(fn (AssertableInertia $p) => $p // an order made directly: no quotation yet on the trail
+            ->has('invoice.trail.0.docs', 0)->where('invoice.trail.1.docs.0.number', $order->number)->where('invoice.trail.2.docs.0.number', $invoice->number));
         $this->put("/sales/invoices/{$invoice->id}", ['due_date' => '2026-04-30', 'notes' => 'Net 30'])->assertSessionHasNoErrors();
         $this->assertSame('2026-04-30', $invoice->fresh()->due_date->toDateString());
         $this->actingAs($admin)->post('/sales/invoices', ['sales_order_id' => $order->id, 'invoice_date' => '2026-03-12'])->assertSessionHasErrors('sales_order_id'); // all invoiced

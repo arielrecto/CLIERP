@@ -43,7 +43,7 @@ const flags = computed(() => [p.value.can_buy && 'Buy', p.value.can_sell && 'Sel
 <template>
     <Head :title="isNew ? 'New product' : p.name" />
     <div class="p-4 md:p-6">
-        <RecordSheet v-model:tab="tab" v-model:title="form.name" :editable="canEdit" :title-error="form.errors.name" :initials="p.name.slice(0, 2).toUpperCase() || '+'" :image="p.image ?? null" :file-owner="isNew ? null : { type: 'product', id: p.id }" :creating="isNew" title-placeholder="Product name" tone="sage" :tabs="tabs" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
+        <RecordSheet :history="isNew ? null : { type: 'product', id: p.id }" v-model:tab="tab" v-model:title="form.name" :editable="canEdit" :title-error="form.errors.name" :initials="p.name.slice(0, 2).toUpperCase() || '+'" :image="p.image ?? null" :file-owner="isNew ? null : { type: 'product', id: p.id }" :creating="isNew" title-placeholder="Product name" tone="sage" :tabs="tabs" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
             <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/products" class="underline">Products</Link> / {{ isNew ? 'New product' : p.name }}</p></template>
             <template #lines>
                 <RecordLine :icon="Package">{{ p.sku }} · {{ label(p.type) }}</RecordLine>

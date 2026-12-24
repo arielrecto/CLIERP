@@ -64,7 +64,7 @@ const saveFail = () => fail.post(`/logistics/deliveries/${d.value.id}/fail`, { p
 <template>
     <Head :title="isNew ? 'New delivery' : d.number" />
     <div class="p-4 md:p-6">
-        <RecordSheet v-model:tab="tab" :title="isNew ? 'New delivery' : d.number" tone="sage" :tabs="tabs" :creating="isNew" :dirty="form.isDirty" :processing="isNew ? newForm.processing : form.processing" @save="isNew ? create() : save()" @discard="isNew ? router.visit('/logistics/deliveries') : discard()">
+        <RecordSheet :history="isNew ? null : { type: 'delivery', id: d.id }" v-model:tab="tab" :title="isNew ? 'New delivery' : d.number" tone="sage" :tabs="tabs" :creating="isNew" :dirty="form.isDirty" :processing="isNew ? newForm.processing : form.processing" @save="isNew ? create() : save()" @discard="isNew ? router.visit('/logistics/deliveries') : discard()">
             <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/logistics/deliveries" class="underline">Deliveries</Link> / {{ isNew ? 'New' : d.number }}</p></template>
             <template v-if="!isNew" #lines>
                 <RecordLine :icon="MapPin">{{ d.customer }} · {{ d.address }}</RecordLine>

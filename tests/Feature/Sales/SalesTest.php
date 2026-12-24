@@ -61,6 +61,29 @@ class SalesTest extends TestCase
         return SalesOrder::withoutGlobalScopes()->latest('id')->firstOrFail();
     }
 
+    public function test_draft_orders_and_quotations_change_customer_and_lines_in_place(): void
+    {
+        [$company, $admin, $product, $customer] = $this->world([]);
+        $other = $this->makeCustomer($company, 'Barangay Coop');
+        $corn = $this->makeProduct($company, 'CORN-50', ['list_price' => '500']);
+        $order = $this->order($admin, $customer, $product, null, '2');
+
+        $this->get("/sales/orders/{$order->id}")->assertInertia(fn (Assert $p) => $p->where('order.lines.0.product_id', $product->id)->has('products')->has('customers'));
+        $this->put("/sales/orders/{$order->id}", ['contact_id' => $other->id, 'order_date' => '2026-03-11', 'lines' => [['product_id' => $corn->id, 'quantity' => 3], ['product_id' => $product->id, 'quantity' => 1, 'unit_price' => 900]]])->assertSessionHasNoErrors();
+        $order->refresh();
+        $this->assertSame([$other->id, '2400.00'], [$order->contact_id, (string) $order->subtotal]);
+        $this->assertSame([$corn->id, $product->id], $order->lines()->orderBy('id')->pluck('product_id')->all());
+
+        $this->post('/sales/quotations', ['contact_id' => $customer->id, 'quote_date' => '2026-03-10', 'valid_until' => '2026-04-10', 'lines' => [['product_id' => $product->id, 'quantity' => 1]]])->assertSessionHasNoErrors();
+        $q = Quotation::withoutGlobalScopes()->latest('id')->firstOrFail();
+        $this->put("/sales/quotations/{$q->id}", ['contact_id' => $other->id, 'quote_date' => '2026-03-10', 'valid_until' => '2026-04-10', 'lines' => [['product_id' => $corn->id, 'quantity' => 4]]])->assertSessionHasNoErrors();
+        $this->assertSame([$other->id, '2000.00'], [$q->fresh()->contact_id, (string) $q->fresh()->subtotal]);
+
+        // Once approved, the order holds.
+        $this->post("/sales/orders/{$order->id}/approve");
+        $this->put("/sales/orders/{$order->id}", ['lines' => [['product_id' => $corn->id, 'quantity' => 1]]])->assertSessionHasErrors('lines');
+    }
+
     public function test_the_best_single_rule_wins_and_rules_never_stack(): void
     {
         [$company, , $product, $customer] = $this->world([]);
@@ -100,6 +123,10 @@ class SalesTest extends TestCase
 
         $order = SalesOrder::withoutGlobalScopes()->firstOrFail();
         $this->get("/sales/orders/{$order->id}")->assertOk()->assertInertia(fn (Assert $p) => $p->component('sales/SalesOrder')->where('order.number', $order->number)->where('order.from_quote', true)->has('order.lines', 1));
+        // Quotation → Sales order → Invoice, the same trail on both pages.
+        $this->get("/sales/orders/{$order->id}")->assertInertia(fn (Assert $p) => $p
+            ->where('order.trail.0.docs.0.number', $q->number)->where('order.trail.1.docs.0.number', $order->number)->has('order.trail.2.docs', 0));
+        $this->get("/sales/quotations/{$q->id}")->assertInertia(fn (Assert $p) => $p->where('quotation.trail.1.docs.0.href', "/sales/orders/{$order->id}"));
         $this->put("/sales/orders/{$order->id}", ['delivery_address' => 'Bodega 2', 'notes' => 'Call first'])->assertSessionHasNoErrors();
         $this->assertSame('Bodega 2', $order->fresh()->delivery_address);
         $this->get("/sales/quotations/{$q->id}")->assertOk()->assertInertia(fn (Assert $p) => $p->component('sales/Quotation')->where('quotation.status', 'converted')->where('quotation.order.id', $order->id));

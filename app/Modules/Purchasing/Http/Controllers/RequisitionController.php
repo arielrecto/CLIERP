@@ -12,6 +12,7 @@ use App\Modules\Purchasing\Http\Concerns\ReportsRuleBreaks;
 use App\Modules\Purchasing\Models\PurchaseOrder;
 use App\Modules\Purchasing\Models\Requisition;
 use App\Modules\Purchasing\Services\ApprovalPolicy;
+use App\Modules\Purchasing\Services\PurchaseTrail;
 use App\Modules\Purchasing\Services\RequisitionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -52,7 +53,7 @@ class RequisitionController extends Controller
         return Inertia::render('purchasing/Requisition', [
             'requisition' => null,
             'vendors' => [],
-            'products' => Product::where(['is_active' => true, 'can_buy' => true])->orderBy('sku')->get(['id', 'sku', 'name']),
+            'products' => Product::purchaseChoices(),
         ]);
     }
 
@@ -73,7 +74,7 @@ class RequisitionController extends Controller
         return to_route('purchasing.requisitions.show', $pr);
     }
 
-    public function show(Request $request, Requisition $requisition): Response
+    public function show(Request $request, Requisition $requisition, PurchaseTrail $trail): Response
     {
         $company = $this->company();
         $user = $request->user() ?? abort(401);
@@ -81,7 +82,7 @@ class RequisitionController extends Controller
         $total = (string) $requisition->total;
         $lines = [];
         foreach ($requisition->lines as $l) {
-            $lines[] = ['sku' => $l->product?->sku, 'name' => $l->product?->name, 'quantity' => (string) $l->quantity, 'unit_price' => (string) $l->unit_price];
+            $lines[] = ['product_id' => $l->product_id, 'sku' => $l->product?->sku, 'name' => $l->product?->name, 'quantity' => (string) $l->quantity, 'unit_price' => (string) $l->unit_price];
         }
         $order = PurchaseOrder::where('requisition_id', $requisition->id)->first();
 
@@ -91,16 +92,23 @@ class RequisitionController extends Controller
                 'status' => $requisition->status, 'total' => $total, 'notes' => $requisition->notes, 'decision_note' => $requisition->decision_note,
                 'approver' => $this->policy->requiredRule($company, $total)?->label,
                 'can_decide' => $requisition->status === Requisition::PENDING && $this->policy->canApprove($user, $company, $total),
-                'lines' => $lines, 'order' => $order ? ['id' => $order->id, 'number' => $order->number] : null,
+                'lines' => $lines, 'order' => $order ? ['id' => $order->id, 'number' => $order->number] : null, 'trail' => $trail->forRequisition($requisition),
             ],
             'vendors' => Contact::where(['is_vendor' => true, 'is_active' => true])->orderBy('name')->get(['id', 'name']),
+            ...($requisition->status === Requisition::DRAFT ? ['products' => Product::purchaseChoices()] : []),
         ]);
     }
 
     public function update(Request $request, Requisition $requisition): RedirectResponse
     {
-        $data = $request->validate(['department' => ['required', 'string', 'max:80'], 'need_by' => ['nullable', 'date'], 'notes' => ['nullable', 'string', 'max:255']]);
-        $this->guard(fn () => $this->service->update($requisition, $this->user($request), $data), 'status');
+        $data = $request->validate([
+            'department' => ['required', 'string', 'max:80'], 'need_by' => ['nullable', 'date'], 'notes' => ['nullable', 'string', 'max:255'],
+            'lines' => ['sometimes', 'array', 'min:1'],
+            'lines.*.product_id' => ['required', 'integer'],
+            'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'],
+            'lines.*.unit_price' => ['required', 'numeric', 'min:0', 'max:999999999'],
+        ]);
+        $this->guard(fn () => $this->service->update($requisition, $this->user($request), $data), isset($data['lines']) ? 'lines' : 'status');
         Toast::success("{$requisition->number} saved.");
 
         return back();

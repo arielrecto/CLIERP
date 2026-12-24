@@ -3,6 +3,7 @@
 namespace App\Modules\Employees;
 
 use App\Models\User;
+use App\Modules\Employees\Models\Department;
 use App\Modules\Employees\Models\Employee;
 use App\Modules\Employees\Services\DashboardWidgets;
 use App\Modules\Employees\Services\EmployeeRegistry;
@@ -24,7 +25,9 @@ class EmployeesServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->loadMigrationsFrom(__DIR__.'/Database/migrations');
-        $this->app->make(Attachables::class)->register('employee', Employee::class, 'employees.employees.view', 'employees.employees.manage');
+        $types = $this->app->make(Attachables::class);
+        $types->register('employee', Employee::class, 'employees.employees.view', 'employees.employees.manage');
+        $types->register('department', Department::class, 'employees.departments.view', 'employees.departments.manage');
         $this->loadRoutesFrom(__DIR__.'/routes/web.php');
 
         $this->app->make(ModuleRegistry::class)->register(new ModuleDefinition(

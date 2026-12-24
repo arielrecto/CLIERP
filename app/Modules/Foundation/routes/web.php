@@ -8,6 +8,7 @@ use App\Modules\Foundation\Http\Controllers\ModuleController;
 use App\Modules\Foundation\Http\Controllers\NumberingController;
 use App\Modules\Foundation\Http\Controllers\PaymentMethodController;
 use App\Modules\Foundation\Http\Controllers\PaymentTermController;
+use App\Modules\Foundation\Http\Controllers\RecordActivityController;
 use App\Modules\Foundation\Http\Controllers\RoleController;
 use App\Modules\Foundation\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
@@ -16,6 +17,7 @@ Route::middleware(['web', 'auth', 'verified'])->prefix('foundation')->name('foun
     Route::post('files', [FileController::class, 'store'])->name('files.store');
     Route::get('files/{file}', [FileController::class, 'show'])->whereNumber('file')->name('files.show');
     Route::delete('files/{file}', [FileController::class, 'destroy'])->whereNumber('file')->name('files.destroy');
+    Route::get('activity/{type}/{id}', RecordActivityController::class)->where('type', '[a-z_]+')->whereNumber('id')->name('activity.record');
     Route::post('company/switch', [CompanyController::class, 'switch'])->name('company.switch');
 
     Route::get('companies', [CompanyController::class, 'index'])->middleware('can:foundation.companies.view')->name('companies.index');

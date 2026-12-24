@@ -132,6 +132,9 @@ class SourcingTest extends TestCase
             ->where('rfqs.data.0.quotations.1.total', '276000.00')->where('rfqs.data.0.quotations.1.lowest', true)->where('rfqs.data.0.quotations.0.lowest', false));
 
         $this->get("/purchasing/rfqs/{$rfq->id}")->assertOk()->assertInertia(fn (Assert $p) => $p->component('purchasing/Rfq')->where('rfq.number', $rfq->number)->has('rfq.quotations', 3)->where('rfq.quotations.1.lowest', true)->where('rfq.order', null));
+        // Until one is approved, the items are priced from the lowest quotation.
+        $this->get("/purchasing/rfqs/{$rfq->id}")->assertInertia(fn (Assert $p) => $p->where('rfq.priced_by', 'Agri Supply')
+            ->where('rfq.lines.0.unit_price', '1380.0000')->where('rfq.lines.0.tax_rate', '0.0000')->where('rfq.lines.0.amount', '276000.00'));
         $this->put("/purchasing/rfqs/{$rfq->id}", ['reply_by' => now()->addWeeks(2)->toDateString(), 'notes' => 'Extended'])->assertSessionHasNoErrors();
         $this->assertSame('Extended', $rfq->fresh()->notes);
 
@@ -140,12 +143,40 @@ class SourcingTest extends TestCase
         $po = PurchaseOrder::firstOrFail();
         $this->assertSame(['draft', $vendor->id, '1395.0000', $pr->id], [$po->status, $po->vendor_id, (string) $po->lines->first()->unit_price, $po->requisition_id]);
         $this->assertSame('awarded', $rfq->fresh()->status);
+        $this->get("/purchasing/rfqs/{$rfq->id}")->assertInertia(fn (Assert $p) => $p->where('rfq.priced_by', $vendor->name)
+            ->where('rfq.lines.0.unit_price', '1395.0000')->where('rfq.lines.0.amount', '279000.00')->where('rfq.lines.0.tax', '33480.00'));
         $this->put("/purchasing/rfqs/{$rfq->id}", ['reply_by' => now()->addWeeks(3)->toDateString()])->assertSessionHasErrors('status'); // no longer open
         $this->assertSame(['awarded', 'received', 'declined'], [$q($vendor)->fresh()->status, VendorQuotation::find($q($second)->id)->status === 'declined' ? 'received' : 'x', $q($third)->fresh()->status]);
         $this->assertSame('converted', $pr->fresh()->status);
 
+        // The trail reads Requisition → RFQ → Purchase order → Bill on every page of the chain.
+        $this->get("/purchasing/orders/{$po->id}")->assertInertia(fn (Assert $p) => $p
+            ->where('order.trail.0.docs.0.number', $pr->number)->where('order.trail.1.docs.0.number', $rfq->number)
+            ->where('order.trail.2.docs.0.number', $po->number)->has('order.trail.3.docs', 0));
+        $this->get("/purchasing/rfqs/{$rfq->id}")->assertInertia(fn (Assert $p) => $p->where('rfq.trail.2.docs.0.href', "/purchasing/orders/{$po->id}"));
+        $this->get("/purchasing/requisitions/{$pr->id}")->assertInertia(fn (Assert $p) => $p->where('requisition.trail.1.docs.0.number', $rfq->number)->where('requisition.trail.2.docs.0.number', $po->number));
+
         // A closed RFQ takes no more quotations.
         $this->actingAs($admin)->post("/purchasing/rfqs/{$rfq->id}/quotations/{$q($third)->id}", ['prices' => [$lineId => 1]])->assertSessionHasErrors('prices');
+    }
+
+    public function test_each_vendor_quotation_opens_on_its_own_sheet(): void
+    {
+        [$company, $admin, $product, $vendor] = $this->setUpCompany();
+        $this->actingAs($admin)->post('/purchasing/rfqs', ['reply_by' => now()->addWeek()->toDateString(), 'vendor_ids' => [$vendor->id], 'lines' => [['product_id' => $product->id, 'quantity' => 10]]])->assertSessionHasNoErrors();
+        $rfq = Rfq::with('lines', 'quotations')->firstOrFail();
+        $q = $rfq->quotations->first();
+        $url = "/purchasing/rfqs/{$rfq->id}/quotations/{$q->id}";
+
+        $this->actingAs($admin)->get($url)->assertOk()->assertInertia(fn (Assert $p) => $p->component('purchasing/VendorQuotation')
+            ->where('quotation.status', 'invited')->where('quotation.lines.0.unit_price', null)->where('rfq.trail.0.key', 'rfq'));
+        $this->actingAs($admin)->post($url, ['prices' => [$rfq->lines->first()->id => 52.5], 'tax_rate' => 12, 'lead_time_days' => 4])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->get($url)->assertInertia(fn (Assert $p) => $p->where('quotation.status', 'received')->where('quotation.lines.0.unit_price', '52.5000')->where('quotation.lead_time_days', 4));
+
+        // A quotation is reached only through its own RFQ.
+        $this->actingAs($admin)->post('/purchasing/rfqs', ['reply_by' => now()->addWeek()->toDateString(), 'vendor_ids' => [$vendor->id], 'lines' => [['product_id' => $product->id, 'quantity' => 1]]]);
+        $other = Rfq::latest('id')->firstOrFail();
+        $this->actingAs($admin)->get("/purchasing/rfqs/{$other->id}/quotations/{$q->id}")->assertNotFound();
     }
 
     public function test_an_rfq_needs_vendors_and_an_approved_requisition(): void
@@ -189,6 +220,25 @@ class SourcingTest extends TestCase
         $this->actingAs($viewer)->post('/purchasing/rfqs', [])->assertForbidden();
         $this->actingAs($viewer)->get('/purchasing/vendors')->assertForbidden();
         $this->actingAs($viewer)->get('/purchasing/performance')->assertForbidden();
+    }
+
+    public function test_a_requisition_link_is_optional_and_its_items_stay_editable(): void
+    {
+        [, $admin, $product, $vendor] = $this->setUpCompany();
+        $this->actingAs($admin)->post('/purchasing/requisitions', ['department' => 'Warehouse', 'lines' => [['product_id' => $product->id, 'quantity' => 200, 'unit_price' => 1400]]]);
+        $pr = Requisition::firstOrFail();
+        $this->actingAs($admin)->post("/purchasing/requisitions/{$pr->id}/submit");
+        $this->actingAs($admin)->post("/purchasing/requisitions/{$pr->id}/approve");
+
+        // The new sheet offers the requisition with its items, to copy in.
+        $this->get('/purchasing/rfqs/create')->assertInertia(fn (Assert $p) => $p->where('requisitions.0.id', $pr->id)->where('requisitions.0.lines.0.quantity', '200.0000'));
+        // Linked, but the buyer asks for less than the requisition said: what was sent wins, the link stays.
+        $this->post('/purchasing/rfqs', ['requisition_id' => $pr->id, 'reply_by' => now()->addWeek()->toDateString(), 'vendor_ids' => [$vendor->id], 'lines' => [['product_id' => $product->id, 'quantity' => 150]]])->assertSessionHasNoErrors();
+        $rfq = Rfq::with('lines')->firstOrFail();
+        $this->assertSame([$pr->id, '150.0000'], [$rfq->requisition_id, (string) $rfq->lines->first()->quantity]);
+        // No requisition at all is fine too.
+        $this->post('/purchasing/rfqs', ['reply_by' => now()->addWeek()->toDateString(), 'vendor_ids' => [$vendor->id], 'lines' => [['product_id' => $product->id, 'quantity' => 5]]])->assertSessionHasNoErrors();
+        $this->assertNull(Rfq::latest('id')->firstOrFail()->requisition_id);
     }
 
     public function test_an_rfq_can_be_prefilled_from_a_shopping_list_link(): void

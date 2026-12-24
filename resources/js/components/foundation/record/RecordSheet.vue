@@ -2,6 +2,7 @@
 import { router } from '@inertiajs/vue3';
 import { Camera, Trash2 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
+import RecordHistory from './RecordHistory.vue';
 
 /**
  * The base layout for every record (contact, employee, and so on): one card holding the header with a large
@@ -26,6 +27,8 @@ const props = defineProps<{
      */
     image?: { id: number; url: string } | null;
     fileOwner?: { type: string; id: number } | null;
+    /** Which record this is (alias and id, as its module registered it), for the change history beside the sheet. */
+    history?: { type: string; id: number } | null;
 }>();
 const title = defineModel<string>('title', { required: true });
 const tab = defineModel<string>('tab', { required: true });
@@ -45,8 +48,12 @@ const removeImage = () => props.image && router.delete(`/foundation/files/${prop
 
 <template>
     <div class="flex flex-col gap-3">
-        <slot name="crumbs" />
-        <article class="overflow-hidden rounded-3xl border bg-card">
+        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <slot name="crumbs" />
+            <slot name="trail" />
+        </div>
+        <div class="grid items-start gap-4" :class="history && !creating ? 'xl:grid-cols-[minmax(0,1fr)_20rem]' : ''">
+        <article class="min-w-0 overflow-hidden rounded-3xl border bg-card">
             <header class="flex flex-wrap items-start gap-4 p-5 sm:gap-5 sm:p-6">
                 <div v-if="pictured()" class="group relative shrink-0">
                     <img v-if="image" :src="image.url" alt="" class="size-16 object-cover sm:size-20" :class="round ? 'rounded-full' : 'rounded-2xl'" data-testid="record-image">
@@ -76,6 +83,8 @@ const removeImage = () => props.image && router.delete(`/foundation/files/${prop
 
             <div class="grid gap-6 p-5 pb-20 sm:p-6 sm:pb-20"><slot /></div>
         </article>
+        <RecordHistory v-if="history && !creating" :subject="history" />
+        </div>
 
         <div v-if="dirty || creating" class="fixed inset-x-0 bottom-4 z-30 mx-auto flex w-fit max-w-[calc(100vw-2rem)] items-center gap-3 rounded-full border bg-card px-4 py-2 shadow-lg" role="status" data-testid="save-bar">
             <span class="text-sm text-muted-foreground">{{ creating ? 'New record, not saved yet' : 'Unsaved changes' }}</span>

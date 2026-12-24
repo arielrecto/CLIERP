@@ -31,7 +31,7 @@ const discard = () => { if (isNew.value) { router.visit('/inventory/warehouses')
 <template>
     <Head :title="isNew ? 'New warehouse' : w.name" />
     <div class="p-4 md:p-6">
-        <RecordSheet v-model:tab="tab" v-model:title="form.name" :editable="canEdit" :title-error="form.errors.name" :initials="w.code.slice(0, 2) || '+'" :creating="isNew" title-placeholder="Warehouse name" tone="sage" :tabs="tabs" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
+        <RecordSheet :history="isNew ? null : { type: 'warehouse', id: w.id }" v-model:tab="tab" v-model:title="form.name" :editable="canEdit" :title-error="form.errors.name" :initials="w.code.slice(0, 2) || '+'" :creating="isNew" title-placeholder="Warehouse name" tone="sage" :tabs="tabs" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
             <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/inventory/warehouses" class="underline">Warehouses</Link> / {{ isNew ? 'New warehouse' : w.name }}</p></template>
             <template #lines>
                 <RecordLine :icon="WarehouseIcon">{{ w.code }}<template v-if="w.is_default"> · Default warehouse</template></RecordLine>

@@ -10,6 +10,7 @@ use App\Modules\Foundation\Events\GoodsAccepted;
 use App\Modules\Foundation\Events\GoodsDelivered;
 use App\Modules\Foundation\Events\GoodsReturned;
 use App\Modules\Foundation\Models\Company;
+use App\Modules\Foundation\Services\Attachables;
 use App\Modules\Foundation\Services\ModuleRegistry;
 use App\Modules\Foundation\Support\ModuleDefinition;
 use App\Modules\Inventory\Listeners\IssueDeliveredGoods;
@@ -35,6 +36,8 @@ class InventoryServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $types = $this->app->make(Attachables::class);
+        $types->register('warehouse', Warehouse::class, 'inventory.warehouses.view', 'inventory.warehouses.configure');
         Event::listen(GoodsAccepted::class, ReceiveAcceptedGoods::class);
         Event::listen(GoodsReturned::class, IssueReturnedGoods::class);
         Event::listen(GoodsDelivered::class, IssueDeliveredGoods::class);

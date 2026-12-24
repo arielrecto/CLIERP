@@ -2,6 +2,7 @@
 
 namespace App\Modules\Logistics\Models;
 
+use App\Modules\Foundation\Concerns\Audited;
 use App\Modules\Foundation\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -22,7 +23,7 @@ use Illuminate\Support\Carbon;
  */
 class Vehicle extends Model
 {
-    use BelongsToCompany;
+    use Audited, BelongsToCompany;
 
     public const AVAILABLE = 'available';
 

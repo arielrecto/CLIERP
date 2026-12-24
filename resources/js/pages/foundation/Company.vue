@@ -38,7 +38,7 @@ const discard = () => { if (isNew.value) { router.visit('/foundation/companies')
 <template>
     <Head :title="isNew ? 'New company' : c.name" />
     <div class="p-4 md:p-6">
-        <RecordSheet
+        <RecordSheet :history="isNew ? null : { type: 'company', id: c.id }"
             v-model:tab="tab" v-model:title="form.name" :editable="canEdit" :title-error="form.errors.name" :creating="isNew" title-placeholder="Company name" tone="sage" :tabs="tabs"
             :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard"
         >

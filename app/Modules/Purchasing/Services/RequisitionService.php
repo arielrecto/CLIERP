@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\Foundation\Models\Company;
 use App\Modules\Foundation\Services\ActivityLogger;
 use App\Modules\Foundation\Services\DocumentNumberGenerator;
+use App\Modules\Foundation\Support\LineSummary;
 use App\Modules\Purchasing\Models\PurchaseOrder;
 use App\Modules\Purchasing\Models\Requisition;
 use Carbon\CarbonImmutable;
@@ -36,15 +37,28 @@ class RequisitionService
     }
 
     /**
-     * A draft's need-by date and notes can still change; the lines stay as requested.
+     * A draft can still change in full: department, date, notes and its item lines. Sending no lines keeps them.
      *
      * @param  array<string, mixed>  $data
      */
     public function update(Requisition $pr, User $user, array $data): void
     {
         $this->expect($pr, [Requisition::DRAFT], 'edited');
-        $pr->update(['department' => $data['department'], 'need_by' => $data['need_by'] ?? null, 'notes' => $data['notes'] ?? null]);
-        $this->log->log('requisition.updated', "Updated {$pr->number}", $pr, userId: $user->id);
+        $rows = isset($data['lines']) ? $this->lines->build(Company::findOrFail($pr->company_id), (array) $data['lines'], false) : null;
+
+        DB::transaction(function () use ($pr, $data, $rows) {
+            $header = ['department' => $data['department'], 'need_by' => $data['need_by'] ?? null, 'notes' => $data['notes'] ?? null];
+            if ($rows !== null) {
+                $before = LineSummary::of($pr->lines()->with('product:id,sku')->get());
+                $pr->lines()->delete();
+                foreach ($rows as $r) {
+                    $pr->lines()->create(['product_id' => $r['product_id'], 'quantity' => $r['quantity'], 'unit_id' => $r['unit_id'], 'factor' => $r['factor'], 'unit_price' => $r['unit_price']]);
+                }
+                $header['total'] = array_reduce($rows, fn (string $sum, array $r) => bcadd($sum, $r['amount'], 2), '0.00');
+                $this->log->itemsChanged($pr, $before, LineSummary::of($pr->lines()->with('product:id,sku')->get()));
+            }
+            $pr->update($header);
+        });
     }
 
     public function submit(Requisition $pr, User $user): void

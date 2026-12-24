@@ -2,6 +2,7 @@
 
 namespace App\Modules\Employees\Models;
 
+use App\Modules\Foundation\Concerns\Audited;
 use App\Modules\Foundation\Concerns\BelongsToCompany;
 use App\Modules\Foundation\Concerns\HasFiles;
 use Carbon\CarbonImmutable;
@@ -44,7 +45,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class Employee extends Model
 {
-    use BelongsToCompany, HasFiles;
+    use Audited, BelongsToCompany, HasFiles;
 
     public const TYPES = ['regular', 'probationary', 'contractual', 'project'];
 

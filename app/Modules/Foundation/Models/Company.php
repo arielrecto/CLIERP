@@ -3,6 +3,7 @@
 namespace App\Modules\Foundation\Models;
 
 use App\Models\User;
+use App\Modules\Foundation\Concerns\Audited;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -19,6 +20,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class Company extends Model
 {
+    use Audited;
+
     public const TAX_CLASSES = ['vat', 'non_vat', 'percentage'];
 
     public const COSTING = ['fifo', 'weighted_average'];

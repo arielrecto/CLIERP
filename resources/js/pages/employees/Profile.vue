@@ -76,7 +76,7 @@ const kindTitle: Record<string, string> = { experience: 'Experience', education:
 <template>
     <Head :title="isNew ? 'New employee' : e.name" />
     <div class="p-4 md:p-6">
-        <RecordSheet v-model:tab="tab" v-model:title="form.name" :editable="canEdit" :title-error="form.errors.name" :initials="e.name.split(' ').map((w: string) => w[0]).slice(0, 2).join('').toUpperCase() || '+'" :image="e.image ?? null" :file-owner="isNew ? null : { type: 'employee', id: e.id }" :creating="isNew" title-placeholder="Employee name" round :tabs="tabs" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
+        <RecordSheet :history="isNew ? null : { type: 'employee', id: e.id }" v-model:tab="tab" v-model:title="form.name" :editable="canEdit" :title-error="form.errors.name" :initials="e.name.split(' ').map((w: string) => w[0]).slice(0, 2).join('').toUpperCase() || '+'" :image="e.image ?? null" :file-owner="isNew ? null : { type: 'employee', id: e.id }" :creating="isNew" title-placeholder="Employee name" round :tabs="tabs" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
             <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/employees" class="underline">Employees</Link><template v-if="e.department"> / <Link href="/employees/departments" class="underline">{{ e.department }}</Link></template> / {{ isNew ? 'New employee' : e.name }}</p></template>
             <template #lines>
                 <RecordLine :icon="Briefcase">{{ e.job_title ?? 'No position' }}<template v-if="e.department"> · {{ e.department }}</template></RecordLine>

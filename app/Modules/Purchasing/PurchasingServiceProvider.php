@@ -5,9 +5,16 @@ namespace App\Modules\Purchasing;
 use App\Models\User;
 use App\Modules\Foundation\Contracts\IncomingGoods;
 use App\Modules\Foundation\Models\Company;
+use App\Modules\Foundation\Services\Attachables;
 use App\Modules\Foundation\Services\ModuleRegistry;
 use App\Modules\Foundation\Support\ModuleDefinition;
 use App\Modules\Foundation\Support\TaxableLedger;
+use App\Modules\Purchasing\Models\Agreement;
+use App\Modules\Purchasing\Models\PurchaseInvoice;
+use App\Modules\Purchasing\Models\PurchaseOrder;
+use App\Modules\Purchasing\Models\Requisition;
+use App\Modules\Purchasing\Models\Rfq;
+use App\Modules\Purchasing\Models\VendorReturn;
 use App\Modules\Purchasing\Services\ApprovalPolicy;
 use App\Modules\Purchasing\Services\DashboardWidgets;
 use App\Modules\Purchasing\Services\DefaultApprovalRules;
@@ -29,6 +36,13 @@ class PurchasingServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $types = $this->app->make(Attachables::class);
+        $types->register('requisition', Requisition::class, 'purchasing.requisitions.view', 'purchasing.requisitions.create');
+        $types->register('rfq', Rfq::class, 'purchasing.rfqs.view', 'purchasing.rfqs.manage');
+        $types->register('purchase_order', PurchaseOrder::class, 'purchasing.orders.view', 'purchasing.orders.create');
+        $types->register('purchase_invoice', PurchaseInvoice::class, 'purchasing.invoices.view', 'purchasing.invoices.create');
+        $types->register('vendor_return', VendorReturn::class, 'purchasing.returns.view', 'purchasing.returns.create');
+        $types->register('purchase_agreement', Agreement::class, 'purchasing.agreements.view', 'purchasing.agreements.manage');
         $this->loadMigrationsFrom(__DIR__.'/Database/migrations');
         $this->loadRoutesFrom(__DIR__.'/routes/web.php');
 

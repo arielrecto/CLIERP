@@ -70,6 +70,8 @@ class PurchasingPagesTest extends TestCase
         $this->assertSame('received', $po->fresh()->status);
         $this->assertSame('posted', PurchaseInvoice::firstOrFail()->status);
         $bill = PurchaseInvoice::firstOrFail();
+        $this->get("/purchasing/invoices/{$bill->id}")->assertInertia(fn (Assert $p) => $p // made straight from a PO: no RFQ step, the bill is on the trail
+            ->has('invoice.trail', 3)->has('invoice.trail.0.docs', 0)->where('invoice.trail.1.docs.0.number', $po->number)->where('invoice.trail.2.docs.0.number', 'INV-9'));
         $this->get("/purchasing/invoices/{$bill->id}")->assertOk()->assertInertia(fn (Assert $p) => $p->component('purchasing/PurchaseInvoice')->where('invoice.invoice_no', 'INV-9')->where('invoice.order.id', $po->id)->has('invoice.lines', 1)->has('invoice.payments', 0));
         $this->actingAs($admin)->get('/purchasing/orders')->assertInertia(fn (Assert $p) => $p
             ->component('purchasing/Orders')->has('orders.data', 1)->where('orders.data.0.lines.0.accepted', '10.0000')->where('orders.data.0.lines.0.invoiced', '10.0000'));

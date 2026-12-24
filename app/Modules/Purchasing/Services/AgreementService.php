@@ -62,7 +62,6 @@ class AgreementService
             throw new PurchasingException('The agreement cannot end before it starts.');
         }
         $agreement->update(['valid_from' => $data['valid_from'], 'valid_to' => $data['valid_to'], 'notes' => $data['notes'] ?? null]);
-        $this->log->log('agreement.updated', "Updated {$agreement->number}", $agreement, userId: $user->id);
     }
 
     public function setActive(Agreement $agreement, bool $active, User $user): void

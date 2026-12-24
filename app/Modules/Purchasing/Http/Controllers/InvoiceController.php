@@ -12,6 +12,7 @@ use App\Modules\Purchasing\Models\PurchaseInvoice;
 use App\Modules\Purchasing\Models\PurchaseOrder;
 use App\Modules\Purchasing\Models\VendorPaymentAllocation;
 use App\Modules\Purchasing\Services\InvoiceService;
+use App\Modules\Purchasing\Services\PurchaseTrail;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -65,7 +66,7 @@ class InvoiceController extends Controller
         ]);
     }
 
-    public function show(PurchaseInvoice $invoice): Response
+    public function show(PurchaseInvoice $invoice, PurchaseTrail $trail): Response
     {
         $invoice->load(['vendor:id,name', 'order:id,number', 'lines.orderLine.product:id,sku,name']);
         $lines = [];
@@ -84,6 +85,7 @@ class InvoiceController extends Controller
                 'due' => $invoice->due_date?->toDateString(), 'status' => $invoice->status, 'subtotal' => (string) $invoice->subtotal, 'vat' => (string) $invoice->vat, 'total' => (string) $invoice->total,
                 'ewt_rate' => (string) $invoice->ewt_rate, 'ewt' => (string) $invoice->ewt_amount, 'net' => (string) $invoice->net_payable, 'paid' => (string) $invoice->paid_amount,
                 'balance' => $invoice->balance(), 'issues' => $invoice->match_issues ?? [], 'journal' => $invoice->journal_number, 'lines' => $lines, 'payments' => $payments,
+                'trail' => $trail->forInvoice($invoice),
             ],
         ]);
     }

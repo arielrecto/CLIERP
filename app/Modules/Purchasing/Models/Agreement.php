@@ -3,6 +3,7 @@
 namespace App\Modules\Purchasing\Models;
 
 use App\Modules\Contacts\Models\Contact;
+use App\Modules\Foundation\Concerns\Audited;
 use App\Modules\Foundation\Concerns\BelongsToCompany;
 use App\Modules\Products\Models\Product;
 use Illuminate\Database\Eloquent\Model;
@@ -25,7 +26,7 @@ use Illuminate\Support\Carbon;
  */
 class Agreement extends Model
 {
-    use BelongsToCompany;
+    use Audited, BelongsToCompany;
 
     protected $table = 'purchase_agreements';
 

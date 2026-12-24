@@ -31,7 +31,8 @@ const edge = computed(() => (props.error ? 'border-destructive' : 'border-transp
     <div class="grid gap-x-6 gap-y-0.5 py-1.5 sm:grid-cols-[minmax(120px,30%)_1fr] sm:items-start">
         <label :for="id" class="text-sm leading-6 text-muted-foreground">{{ label }}<span v-if="hint" class="ml-1 cursor-help text-primary" :title="hint">?</span></label>
         <div class="min-w-0">
-            <span v-if="readonly && type !== 'checkbox'" class="block py-0.5 text-sm" :data-testid="testid">{{ shown || '—' }}</span>
+            <slot v-if="$slots.default" :id="id" />
+            <span v-else-if="readonly && type !== 'checkbox'" class="block py-0.5 text-sm" :data-testid="testid">{{ shown || '—' }}</span>
             <input v-else-if="type === 'checkbox'" :id="id" v-model="model as boolean" type="checkbox" :disabled="readonly" class="size-4 accent-primary" :data-testid="testid">
             <select v-else-if="type === 'select'" :id="id" v-model="model as string" :class="[line, edge, 'cursor-pointer -ml-1']" :data-testid="testid">
                 <option v-for="o in options" :key="o.value" :value="o.value" class="bg-card text-foreground">{{ o.label }}</option>

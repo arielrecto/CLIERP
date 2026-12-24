@@ -7,6 +7,8 @@ use App\Modules\Contacts\Models\Contact;
 use App\Modules\Foundation\Models\Company;
 use App\Modules\Foundation\Services\ActivityLogger;
 use App\Modules\Foundation\Services\DocumentNumberGenerator;
+use App\Modules\Foundation\Support\LineSummary;
+use App\Modules\Products\Models\Product;
 use App\Modules\Purchasing\Models\PurchaseOrder;
 use App\Modules\Purchasing\Models\Requisition;
 use App\Modules\Purchasing\Models\Rfq;
@@ -38,7 +40,10 @@ class RfqService
             if (! $pr || $pr->status !== Requisition::APPROVED) {
                 throw new PurchasingException('Only an approved requisition can be sent out for quotation.');
             }
-            $lines = $pr->lines->map(fn ($l) => ['product_id' => $l->product_id, 'quantity' => (string) $l->quantity])->all();
+            // The requisition is an optional link; its items are the starting point, and what was sent (maybe edited) wins.
+            if ($lines === []) {
+                $lines = $pr->lines->map(fn ($l) => ['product_id' => $l->product_id, 'quantity' => (string) $l->quantity])->all();
+            }
         }
         if ($lines === []) {
             throw new PurchasingException('Add at least one item to quote.');
@@ -60,7 +65,7 @@ class RfqService
             foreach ($vendors as $vid) {
                 $rfq->quotations()->create(['vendor_id' => $vid, 'status' => VendorQuotation::INVITED]);
             }
-            $this->log->log('rfq.created', "Created {$rfq->number} for ".count($vendors).' vendors', $rfq, company: $company, userId: $user->id);
+            $this->log->log('rfq.created', "Created {$rfq->number} for ".count($vendors).(count($vendors) === 1 ? ' vendor' : ' vendors'), $rfq, company: $company, userId: $user->id);
 
             return $rfq;
         });
@@ -93,7 +98,7 @@ class RfqService
                 'status' => VendorQuotation::RECEIVED, 'lead_time_days' => $data['lead_time_days'] ?? null, 'payment_term_id' => $data['payment_term_id'] ?? null,
                 'tax_rate' => DocumentMath::decimal($data['tax_rate'] ?? 0), 'notes' => $data['notes'] ?? null,
             ]);
-            $this->log->log('rfq.quotation_recorded', "Recorded a quotation on {$rfq->number}", $rfq, userId: $user->id);
+            $this->log->log('rfq.quotation_recorded', "Recorded {$quotation->vendor?->name}'s quotation on {$rfq->number}", $rfq, userId: $user->id);
         });
     }
 
@@ -129,7 +134,8 @@ class RfqService
     }
 
     /**
-     * While an RFQ is open, its reply-by date and notes can change; the items and invited vendors stay as sent.
+     * An open RFQ can still change: reply-by date, notes, who is invited and, until a vendor has quoted, its items.
+     * A vendor who already quoted stays invited. Sending no lines or vendors keeps them as they are.
      *
      * @param  array<string, mixed>  $data
      */
@@ -138,8 +144,96 @@ class RfqService
         if ($rfq->status !== Rfq::OPEN) {
             throw new PurchasingException('This RFQ is no longer open.');
         }
-        $rfq->update(['reply_by' => $data['reply_by'], 'notes' => $data['notes'] ?? null]);
-        $this->log->log('rfq.updated', "Updated {$rfq->number}", $rfq, userId: $user->id);
+        $rfq->load(['quotations.vendor:id,name', 'lines.product:id,sku']);
+        $quoted = $rfq->quotations->where('status', '!=', VendorQuotation::INVITED);
+        $lines = isset($data['lines']) ? (array) $data['lines'] : null;
+        if ($lines !== null && $quoted->isNotEmpty() && LineSummary::of($rfq->lines) !== $this->summaryOf($rfq, $lines)) {
+            throw new PurchasingException('A vendor has already quoted, so the items can no longer change.');
+        }
+        $vendorIds = isset($data['vendor_ids']) ? array_values(array_unique(array_map('intval', (array) $data['vendor_ids']))) : null;
+        if ($vendorIds !== null) {
+            if ($vendorIds === []) {
+                throw new PurchasingException('Invite at least one vendor.');
+            }
+            if ($quoted->pluck('vendor_id')->diff($vendorIds)->isNotEmpty()) {
+                throw new PurchasingException('A vendor who has quoted cannot be uninvited.');
+            }
+            // Newly invited vendors must be active vendors; those already invited stay as they are.
+            $added = array_values(array_diff($vendorIds, $rfq->quotations->pluck('vendor_id')->all()));
+            $valid = Contact::withoutGlobalScopes()->where('company_id', $rfq->company_id)->where(['is_vendor' => true, 'is_active' => true])->whereIn('id', $added)->count();
+            if ($valid !== count($added)) {
+                throw new PurchasingException('Every invited vendor must be an active vendor.');
+            }
+        }
+
+        DB::transaction(function () use ($rfq, $data, $lines, $vendorIds) {
+            $rfq->update(['reply_by' => $data['reply_by'], 'notes' => $data['notes'] ?? null]);
+            if ($lines !== null) {
+                $before = LineSummary::of($rfq->lines);
+                $rows = $this->checkedLines($rfq->company_id, $lines);
+                if ($before !== $this->summaryOf($rfq, $lines)) {
+                    $rfq->lines()->delete();
+                    foreach ($rows as $l) {
+                        $rfq->lines()->create($l);
+                    }
+                    $this->log->itemsChanged($rfq, $before, LineSummary::of($rfq->lines()->with('product:id,sku')->get()));
+                }
+            }
+            if ($vendorIds !== null) {
+                $before = $rfq->quotations->map(fn (VendorQuotation $q) => (string) $q->vendor?->name)->sort()->values()->all();
+                $rfq->quotations()->where('status', VendorQuotation::INVITED)->whereNotIn('vendor_id', $vendorIds)->delete();
+                foreach (array_diff($vendorIds, $rfq->quotations->pluck('vendor_id')->all()) as $vid) {
+                    $rfq->quotations()->create(['vendor_id' => $vid, 'status' => VendorQuotation::INVITED]);
+                }
+                $after = $rfq->quotations()->with('vendor:id,name')->get()->map(fn (VendorQuotation $q) => (string) $q->vendor?->name)->sort()->values()->all();
+                $this->log->itemsChanged($rfq, array_values($before), array_values($after), 'vendors invited');
+            }
+        });
+    }
+
+    /**
+     * @param  array<int, mixed>  $lines
+     * @return list<array{product_id: int, quantity: numeric-string}>
+     */
+    private function checkedLines(int $companyId, array $lines): array
+    {
+        if ($lines === []) {
+            throw new PurchasingException('Add at least one item to quote.');
+        }
+        $rows = [];
+        foreach ($lines as $i => $l) {
+            $l = is_array($l) ? $l : [];
+            if (! is_numeric($l['quantity'] ?? null) || (float) $l['quantity'] <= 0) {
+                throw new PurchasingException('Line '.($i + 1).': the quantity must be greater than zero.');
+            }
+            $ok = Product::withoutGlobalScopes()->where(['company_id' => $companyId, 'can_buy' => true])->whereKey((int) ($l['product_id'] ?? 0))->exists();
+            if (! $ok) {
+                throw new PurchasingException('Line '.($i + 1).': choose an item that can be bought.');
+            }
+            $rows[] = ['product_id' => (int) $l['product_id'], 'quantity' => DocumentMath::decimal($l['quantity'])];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * How the sent lines would read, to tell whether they differ from what is saved.
+     *
+     * @param  array<int, mixed>  $lines
+     * @return list<string>
+     */
+    private function summaryOf(Rfq $rfq, array $lines): array
+    {
+        $skus = Product::withoutGlobalScopes()->where('company_id', $rfq->company_id)->whereIn('id', array_map(fn ($l) => is_array($l) ? (int) ($l['product_id'] ?? 0) : 0, $lines))->pluck('sku', 'id');
+        $out = [];
+        foreach ($lines as $l) {
+            $l = is_array($l) ? $l : [];
+            $q = is_numeric($l['quantity'] ?? null) ? (string) $l['quantity'] : '0';
+            $q = str_contains($q, '.') ? rtrim(rtrim($q, '0'), '.') : $q;
+            $out[] = ($skus[(int) ($l['product_id'] ?? 0)] ?? '#'.(int) ($l['product_id'] ?? 0)).' × '.$q;
+        }
+
+        return $out;
     }
 
     public function close(Rfq $rfq, User $user): void

@@ -14,6 +14,8 @@ use App\Modules\Purchasing\Models\PurchaseOrder;
 use App\Modules\Purchasing\Models\Requisition;
 use App\Modules\Purchasing\Models\Rfq;
 use App\Modules\Purchasing\Models\VendorQuotation;
+use App\Modules\Purchasing\Services\DocumentMath;
+use App\Modules\Purchasing\Services\PurchaseTrail;
 use App\Modules\Purchasing\Services\RfqService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -37,42 +39,52 @@ class RfqController extends Controller
                 $lowest = $this->service->lowestId($r);
 
                 return [
-                    'id' => $r->id, 'number' => $r->number, 'status' => $r->status, 'reply_by' => $r->reply_by->toDateString(), 'notes' => $r->notes,
-                    'requisition_id' => $r->requisition_id, 'purchase_order_id' => $r->purchase_order_id,
-                    'lines' => $r->lines->map(fn ($l) => ['id' => $l->id, 'sku' => $l->product?->sku, 'name' => $l->product?->name, 'quantity' => (string) $l->quantity]),
+                    'id' => $r->id, 'number' => $r->number, 'status' => $r->status, 'reply_by' => $r->reply_by->toDateString(),
+                    'lines' => $r->lines->map(fn ($l) => ['id' => $l->id, 'name' => $l->product?->name, 'quantity' => (string) $l->quantity]),
                     'quotations' => $r->quotations->map(fn (VendorQuotation $q) => [
-                        'id' => $q->id, 'vendor' => $q->vendor?->name, 'status' => $q->status, 'lead_time_days' => $q->lead_time_days, 'tax_rate' => (string) $q->tax_rate,
-                        'payment_term_id' => $q->payment_term_id, 'notes' => $q->notes, 'total' => $q->status === VendorQuotation::INVITED ? null : $this->service->total($r, $q),
-                        'lowest' => $lowest === $q->id,
-                        'prices' => $q->lines->mapWithKeys(fn ($l) => [$l->rfq_line_id => (string) $l->unit_price]),
+                        'id' => $q->id, 'vendor' => $q->vendor?->name, 'status' => $q->status,
+                        'total' => $q->status === VendorQuotation::INVITED ? null : $this->service->total($r, $q), 'lowest' => $lowest === $q->id,
                     ]),
                 ];
             }),
-            'terms' => PaymentTerm::where('is_active', true)->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
-    /** A new RFQ opens as the same blank sheet a saved one shows; a shopping-list link can pre-fill the items. */
     public function create(Request $request): Response
     {
         return Inertia::render('purchasing/Rfq', [
             'rfq' => null,
-            'terms' => [],
             'vendors' => Contact::where(['is_vendor' => true, 'is_active' => true])->orderBy('name')->get(['id', 'name']),
-            'products' => Product::where(['is_active' => true, 'can_buy' => true])->orderBy('sku')->get(['id', 'sku', 'name']),
-            'requisitions' => Requisition::where('status', Requisition::APPROVED)->orderByDesc('id')->get(['id', 'number', 'department']),
+            'products' => Product::purchaseChoices(),
+            'requisitions' => Requisition::with('lines')->where('status', Requisition::APPROVED)->orderByDesc('id')->get()->map(fn (Requisition $r) => [
+                'id' => $r->id, 'number' => $r->number, 'department' => $r->department,
+                'lines' => $r->lines->map(fn ($l) => ['product_id' => $l->product_id, 'quantity' => (string) $l->quantity])->values(),
+            ])->values(),
             'today' => now($this->company()->timezone)->toDateString(),
             'prefill' => $this->prefill((string) $request->query('items', '')),
         ]);
     }
 
-    public function show(Rfq $rfq): Response
+    public function show(Rfq $rfq, PurchaseTrail $trail): Response
     {
-        $rfq->load(['lines.product:id,sku,name', 'quotations.vendor:id,name', 'quotations.lines']);
+        $rfq->load(['lines.product.purchaseUnit:id,abbreviation', 'lines.product.baseUnit:id,abbreviation', 'quotations.vendor:id,name', 'quotations.lines']);
         $lowest = $this->service->lowestId($rfq);
+        // Items are priced from the approved quotation, else the lowest, else the only one received.
+        $received = $rfq->quotations->where('status', '!=', VendorQuotation::INVITED);
+        $priced = $rfq->quotations->firstWhere('status', VendorQuotation::AWARDED)
+            ?? ($lowest !== null ? $rfq->quotations->firstWhere('id', $lowest) : null)
+            ?? ($received->count() === 1 ? $received->first() : null);
+        $quoted = $priced ? $priced->lines->keyBy('rfq_line_id') : collect();
         $lines = [];
         foreach ($rfq->lines as $l) {
-            $lines[] = ['id' => $l->id, 'sku' => $l->product?->sku, 'name' => $l->product?->name, 'quantity' => (string) $l->quantity];
+            $ql = $quoted->get($l->id);
+            $math = $priced && $ql ? DocumentMath::line($l->quantity, $ql->unit_price, $priced->tax_rate) : null;
+            $lines[] = [
+                'id' => $l->id, 'product_id' => $l->product_id, 'sku' => $l->product?->sku, 'name' => $l->product?->name, 'quantity' => (string) $l->quantity,
+                'unit' => ($l->product->purchaseUnit ?? $l->product?->baseUnit)?->abbreviation,
+                'unit_price' => $ql?->unit_price, 'tax_rate' => $priced && $math ? $priced->tax_rate : null,
+                'amount' => $math['amount'] ?? null, 'tax' => $math['tax'] ?? null,
+            ];
         }
         $quotes = [];
         foreach ($rfq->quotations as $q) {
@@ -93,16 +105,24 @@ class RfqController extends Controller
             'rfq' => [
                 'id' => $rfq->id, 'number' => $rfq->number, 'status' => $rfq->status, 'reply_by' => $rfq->reply_by->toDateString(), 'notes' => $rfq->notes,
                 'requisition' => $requisition ? ['id' => $requisition->id, 'number' => $requisition->number] : null,
-                'order' => $order ? ['id' => $order->id, 'number' => $order->number] : null, 'lines' => $lines, 'quotations' => $quotes,
+                'order' => $order ? ['id' => $order->id, 'number' => $order->number] : null, 'lines' => $lines, 'priced_by' => $priced?->vendor?->name, 'quotations' => $quotes, 'trail' => $trail->forRfq($rfq),
             ],
-            'terms' => PaymentTerm::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            // An open RFQ edits in place, so it needs the same pick-lists as a new one.
+            ...($rfq->status === Rfq::OPEN ? [
+                'vendors' => Contact::where(['is_vendor' => true, 'is_active' => true])->orderBy('name')->get(['id', 'name']),
+                'products' => Product::purchaseChoices(),
+            ] : []),
         ]);
     }
 
     public function update(Request $request, Rfq $rfq): RedirectResponse
     {
-        $data = $request->validate(['reply_by' => ['required', 'date'], 'notes' => ['nullable', 'string', 'max:255']]);
-        $this->guard(fn () => $this->service->update($rfq, $this->user($request), $data), 'status');
+        $data = $request->validate([
+            'reply_by' => ['required', 'date'], 'notes' => ['nullable', 'string', 'max:255'],
+            'vendor_ids' => ['sometimes', 'array'], 'vendor_ids.*' => ['integer'],
+            'lines' => ['sometimes', 'array', 'min:1'], 'lines.*.product_id' => ['required', 'integer'], 'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'],
+        ]);
+        $this->guard(fn () => $this->service->update($rfq, $this->user($request), $data), isset($data['lines']) ? 'lines' : 'status');
         Toast::success("{$rfq->number} saved.");
 
         return back();
@@ -138,6 +158,32 @@ class RfqController extends Controller
         Toast::success("Created {$rfq->number}.");
 
         return to_route('purchasing.rfqs.show', $rfq);
+    }
+
+    /** One vendor's quotation on its own sheet: a price per item, lead time, VAT and terms; approving it makes the purchase order. */
+    public function quotation(Rfq $rfq, VendorQuotation $quotation, PurchaseTrail $trail): Response
+    {
+        abort_unless($quotation->rfq_id === $rfq->id, 404);
+        $rfq->load(['lines.product.purchaseUnit:id,abbreviation', 'lines.product.baseUnit:id,abbreviation', 'quotations.lines']);
+        $quotation->load(['vendor:id,name', 'lines']);
+        $prices = $quotation->lines->keyBy('rfq_line_id');
+        $lines = [];
+        foreach ($rfq->lines as $l) {
+            $lines[] = [
+                'id' => $l->id, 'sku' => $l->product?->sku, 'name' => $l->product?->name, 'quantity' => (string) $l->quantity,
+                'unit' => ($l->product->purchaseUnit ?? $l->product?->baseUnit)?->abbreviation, 'unit_price' => $prices->get($l->id)?->unit_price,
+            ];
+        }
+
+        return Inertia::render('purchasing/VendorQuotation', [
+            'rfq' => ['id' => $rfq->id, 'number' => $rfq->number, 'status' => $rfq->status, 'reply_by' => $rfq->reply_by->toDateString(), 'trail' => $trail->forRfq($rfq)],
+            'quotation' => [
+                'id' => $quotation->id, 'vendor' => $quotation->vendor?->name, 'vendor_id' => $quotation->vendor_id, 'status' => $quotation->status,
+                'lead_time_days' => $quotation->lead_time_days, 'tax_rate' => $quotation->tax_rate, 'payment_term_id' => $quotation->payment_term_id, 'notes' => $quotation->notes,
+                'lowest' => $this->service->lowestId($rfq) === $quotation->id, 'lines' => $lines,
+            ],
+            'terms' => PaymentTerm::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+        ]);
     }
 
     public function quote(Request $request, Rfq $rfq, VendorQuotation $quotation): RedirectResponse

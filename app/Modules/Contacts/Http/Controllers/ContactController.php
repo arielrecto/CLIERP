@@ -95,7 +95,6 @@ class ContactController extends Controller
     public function update(Request $request, Contact $contact): RedirectResponse
     {
         DB::transaction(fn () => $this->persist($contact, $this->validated($request, $contact)));
-        $this->log->log('contact.updated', "Updated contact {$contact->name}", $contact);
         Toast::success('Contact saved.');
 
         return back();

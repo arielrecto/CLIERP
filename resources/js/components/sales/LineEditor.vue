@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import { Plus, Trash2 } from '@lucide/vue';
 import { computed, reactive, watch } from 'vue';
-import NativeSelect from '@/components/foundation/NativeSelect.vue';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import ItemCell from '@/components/foundation/record/ItemCell.vue';
 import { formatMoney } from '@/lib/format';
 
 type Line = { product_id: string; quantity: string; unit_price: string };
@@ -33,23 +31,35 @@ async function hint(i: number) {
 watch(() => [JSON.stringify(lines.value.map((l) => [l.product_id, l.quantity])), props.customerId], () => {
     clearTimeout(timer);
     timer = setTimeout(() => lines.value.forEach((_, i) => hint(i)), 250);
-});
+}, { immediate: true });
 const unit = (id: string) => props.products.find((p) => p.id === Number(id))?.unit ?? '';
+const typed = (l: Line) => Math.round(Number(l.quantity || 0) * Number(l.unit_price) * 100) / 100;
+const cell = 'h-8 w-full rounded-none border-0 border-b border-transparent bg-transparent px-1 text-right tabular-nums outline-none transition-colors hover:border-input focus:border-primary';
 </script>
 
 <template>
-    <fieldset class="grid gap-1.5 pt-1" data-testid="doc-lines">
-        <legend class="sr-only">Items</legend>
-        <div v-for="(l, i) in lines" :key="i" class="grid gap-0.5">
-            <div class="grid grid-cols-[1fr_6rem_7rem_auto] items-center gap-1.5 [&_input]:h-8 [&_select]:h-8">
-                <NativeSelect v-model="l.product_id" :aria-label="`Item ${i + 1}`" :options="[{ value: '', label: 'Choose an item…' }, ...products.map((p) => ({ value: String(p.id), label: `${p.sku} · ${p.name}` }))]" />
-                <Input v-model="l.quantity" type="number" min="0" step="0.0001" :placeholder="unit(l.product_id) || 'Qty'" :aria-label="`Quantity ${i + 1}`" />
-                <Input v-model="l.unit_price" type="number" min="0" step="0.01" placeholder="Auto price" :aria-label="`Price ${i + 1}`" />
-                <Button type="button" variant="ghost" size="icon" aria-label="Remove item" :disabled="lines.length === 1" @click="lines.splice(i, 1)"><Trash2 /></Button>
-            </div>
-            <p v-if="hints[i] && !l.unit_price" class="pl-1 text-xs text-muted-foreground">{{ hints[i] }}</p>
+    <div class="grid gap-2 pt-1" data-testid="doc-lines">
+        <div class="overflow-x-auto">
+            <table class="w-full min-w-[600px] text-sm">
+                <thead class="text-left text-muted-foreground">
+                    <tr><th class="py-2 font-medium">Item</th><th class="w-28 py-2 text-right font-medium">Quantity</th><th class="w-16 py-2 pl-3 font-medium">Unit</th><th class="w-32 py-2 text-right font-medium">Unit price</th><th class="w-32 py-2 text-right font-medium">Total</th><th class="w-10" /></tr>
+                </thead>
+                <tbody>
+                    <template v-for="(l, i) in lines" :key="i">
+                        <tr class="border-t align-middle">
+                            <td class="py-1 pr-2"><ItemCell v-model="l.product_id" :products="products" :index="i" /></td>
+                            <td class="py-1"><input v-model="l.quantity" type="number" min="0" step="0.0001" placeholder="0" :aria-label="`Quantity ${i + 1}`" :class="cell"></td>
+                            <td class="py-1 pl-3 text-muted-foreground">{{ unit(l.product_id) || '—' }}</td>
+                            <td class="py-1"><input v-model="l.unit_price" type="number" min="0" step="0.01" placeholder="Auto" :aria-label="`Price ${i + 1}`" :class="cell"></td>
+                            <td class="py-1 text-right tabular-nums">{{ l.unit_price ? formatMoney(typed(l)) : (ruled[i] ? formatMoney(ruled[i]) : '—') }}</td>
+                            <td class="py-1 text-right"><button type="button" class="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40" :aria-label="`Remove line ${i + 1}`" :disabled="lines.length === 1" @click="lines.splice(i, 1)"><Trash2 class="size-4" /></button></td>
+                        </tr>
+                        <tr v-if="hints[i] && !l.unit_price"><td colspan="6" class="pb-1 pl-1 text-xs text-muted-foreground">{{ hints[i] }}</td></tr>
+                    </template>
+                </tbody>
+            </table>
         </div>
-        <p v-if="error" class="text-sm text-destructive">{{ error }}</p>
-        <Button type="button" variant="outline" size="sm" class="justify-self-start" data-testid="add-line" @click="lines.push({ product_id: '', quantity: '', unit_price: '' })"><Plus /> Add item</Button>
-    </fieldset>
+        <p v-if="error" class="text-sm text-destructive" role="alert">{{ error }}</p>
+        <button type="button" class="inline-flex w-fit items-center gap-1.5 rounded-md px-1 py-1 text-sm font-medium text-primary hover:underline" data-testid="add-line" @click="lines.push({ product_id: '', quantity: '', unit_price: '' })"><Plus class="size-4" /> Add item</button>
+    </div>
 </template>

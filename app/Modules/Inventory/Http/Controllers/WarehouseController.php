@@ -95,7 +95,6 @@ class WarehouseController extends Controller
         if ($default && ! $warehouse->is_default) {
             $this->makeDefault($warehouse);
         }
-        $this->log->log('warehouse.updated', "Updated warehouse {$warehouse->code}", $warehouse);
         Toast::success('Warehouse saved.');
 
         return back();

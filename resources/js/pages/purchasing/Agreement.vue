@@ -58,7 +58,7 @@ function openCheck() { checking.value = true; result.value = null; void check();
 <template>
     <Head :title="isNew ? 'New purchase agreement' : a.number" />
     <div class="p-4 md:p-6">
-        <RecordSheet v-model:tab="tab" :title="isNew ? 'New purchase agreement' : a.number" :initials="isNew ? '+' : (a.vendor ?? 'AG').slice(0, 2)" tone="sage" :tabs="isNew ? [] : tabs" :creating="isNew" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
+        <RecordSheet :history="isNew ? null : { type: 'purchase_agreement', id: a.id }" v-model:tab="tab" :title="isNew ? 'New purchase agreement' : a.number" :initials="isNew ? '+' : (a.vendor ?? 'AG').slice(0, 2)" tone="sage" :tabs="isNew ? [] : tabs" :creating="isNew" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
             <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/purchasing/agreements" class="underline">Agreements</Link> / {{ isNew ? 'New' : a.number }}</p></template>
             <template v-if="!isNew" #lines>
                 <RecordLine :icon="Store"><Link :href="`/contacts/${a.vendor_id}`" class="underline">{{ a.vendor }}</Link> · {{ a.item }}</RecordLine>
