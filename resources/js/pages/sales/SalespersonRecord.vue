@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { Briefcase, MapPin, User } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import RecordField from '@/components/foundation/record/RecordField.vue';
@@ -8,6 +8,7 @@ import RecordSection from '@/components/foundation/record/RecordSection.vue';
 import RecordSheet from '@/components/foundation/record/RecordSheet.vue';
 import StatusPill from '@/components/foundation/StatusPill.vue';
 import { usePermissions } from '@/composables/usePermissions';
+import { useRecordForm } from '@/composables/useRecordForm';
 import { formatMoney } from '@/lib/format';
 
 type Person = { id: number; name: string; territory: string | null; target: string; plan_id: number | null; plan: string | null; is_active: boolean; employee_id: number | null };
@@ -22,7 +23,7 @@ const tabs = [{ key: 'general', label: 'General' }];
 const tab = ref('general');
 
 const fields = () => ({ name: s.value.name, employee_id: s.value.employee_id ? String(s.value.employee_id) : '', territory: s.value.territory ?? '', monthly_target: String(Number(s.value.target)), commission_plan_id: s.value.plan_id ? String(s.value.plan_id) : '', is_active: s.value.is_active });
-const form = useForm(fields());
+const form = useRecordForm(() => s.value.id, fields);
 form.transform((d) => ({ ...d, employee_id: d.employee_id || null, territory: d.territory || null, monthly_target: d.monthly_target || null, commission_plan_id: d.commission_plan_id || null }));
 const save = () => (isNew.value ? form.post('/sales/salespeople') : form.put(`/sales/salespeople/${s.value.id}`, { preserveScroll: true, onSuccess: () => form.defaults(fields()).reset() }));
 const discard = () => { if (isNew.value) { router.visit('/sales/salespeople'); return; } form.reset(); form.clearErrors(); };

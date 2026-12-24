@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { usePermissions } from '@/composables/usePermissions';
+import { useRecordForm } from '@/composables/useRecordForm';
 import { formatMoney, label } from '@/lib/format';
 
 type Entry = { id: number; kind: string; title: string; organization: string | null; period: string | null; detail: string | null; level: number | null };
@@ -53,7 +54,7 @@ const fields = () => {
         monthly_wage: v.monthly_wage ?? '', tin: v.tin ?? '', sss_no: v.sss_no ?? '', philhealth_no: v.philhealth_no ?? '', pagibig_no: v.pagibig_no ?? '', bank_account: v.bank_account ?? '',
     };
 };
-const form = useForm(fields());
+const form = useRecordForm(() => e.value.id, fields);
 form.transform((d) => {
     const out: Record<string, any> = {};
     for (const [k, val] of Object.entries(d)) out[k] = val === '' ? null : val;

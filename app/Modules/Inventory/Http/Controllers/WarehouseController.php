@@ -57,7 +57,7 @@ class WarehouseController extends Controller
     {
         $company = $this->company();
         $data = $request->validate([
-            'code' => ['required', 'string', 'max:20', 'regex:/^[A-Za-z0-9-]+$/', Rule::unique('warehouses', 'code')->where('company_id', $company->id)],
+            'code' => ['required', 'string', 'max:20', 'regex:/^[A-Za-z0-9._-]+$/', Rule::unique('warehouses', 'code')->where('company_id', $company->id)],
             'name' => ['required', 'string', 'max:160'],
             'address' => ['nullable', 'string', 'max:255'],
             'is_default' => ['boolean'],

@@ -12,6 +12,7 @@ use App\Modules\Foundation\Models\PaymentTerm;
 use App\Modules\Foundation\Services\ActivityLogger;
 use App\Modules\Foundation\Services\PeriodGuard;
 use App\Modules\Purchasing\Models\PurchaseInvoice;
+use App\Modules\Purchasing\Models\PurchaseInvoiceLine;
 use App\Modules\Purchasing\Models\PurchaseOrder;
 use App\Modules\Purchasing\Models\PurchaseOrderLine;
 use Carbon\CarbonImmutable;
@@ -53,6 +54,96 @@ class InvoiceService
         }
         $this->periods->assertPostable($company, $date, $user);
 
+        ['rows' => $rows, 'issues' => $issues, 'subtotal' => $subtotal, 'vat' => $vat] = $this->match($po, $lines);
+
+        $vendor = Contact::withoutGlobalScopes()->findOrFail($po->vendor_id);
+        $rate = $ewtRate !== null && $ewtRate !== '' ? $this->number($ewtRate, 4) : $this->defaultWithholding($company, $vendor);
+        $ewt = DocumentMath::round(bcmul($subtotal, bcdiv($rate, '100', 8), 8)); // on the VAT-exclusive amount
+        $total = bcadd($subtotal, $vat, 2);
+
+        return DB::transaction(function () use ($company, $po, $vendorInvoiceNo, $date, $rows, $rate, $ewt, $subtotal, $vat, $total, $issues, $user) {
+            $invoice = PurchaseInvoice::create([
+                'company_id' => $company->id, 'vendor_invoice_no' => $vendorInvoiceNo, 'vendor_id' => $po->vendor_id, 'purchase_order_id' => $po->id,
+                'invoice_date' => $date->toDateString(), 'due_date' => $this->dueDate($po, $date), 'status' => $issues === [] ? PurchaseInvoice::POSTED : PurchaseInvoice::ON_HOLD,
+                'subtotal' => $subtotal, 'vat' => $vat, 'total' => $total, 'ewt_rate' => $rate, 'ewt_amount' => $ewt, 'net_payable' => bcsub($total, $ewt, 2),
+                'match_issues' => $issues ?: null, 'created_by' => $user->id,
+            ]);
+            foreach ($rows as $r) {
+                $invoice->lines()->create($r);
+            }
+            if ($issues === []) {
+                $this->post($company, $invoice, $user);
+            } else {
+                $this->log->log('purchase_invoice.held', "Held invoice {$invoice->vendor_invoice_no}: ".implode(' ', $issues), $invoice, company: $company, userId: $user->id);
+            }
+
+            return $invoice;
+        });
+    }
+
+    /**
+     * A held bill can still be corrected: its number, dates, withholding and the billed lines. The match runs again,
+     * and a bill that now agrees with the order and receipts posts at once.
+     *
+     * @param  array{invoice_no?: string, date?: string, due_date?: string|null, ewt_rate?: numeric-string|int|float|null, lines?: list<array{line_id: int|string, quantity: numeric-string|int|float, unit_price: numeric-string|int|float}>}  $data
+     */
+    public function revise(Company $company, PurchaseInvoice $invoice, array $data, User $user): PurchaseInvoice
+    {
+        if ($invoice->status !== PurchaseInvoice::ON_HOLD) {
+            throw new PurchasingException('Only a held bill can be changed; a posted one is corrected with a return or debit memo.');
+        }
+        $po = PurchaseOrder::withoutGlobalScopes()->findOrFail($invoice->purchase_order_id);
+        $number = trim($data['invoice_no'] ?? $invoice->vendor_invoice_no);
+        $duplicate = PurchaseInvoice::withoutGlobalScopes()->where(['company_id' => $company->id, 'vendor_id' => $invoice->vendor_id, 'vendor_invoice_no' => $number])->whereKeyNot($invoice->id)->exists();
+        if ($duplicate) {
+            throw new PurchasingException("Invoice {$number} from this vendor is already recorded.");
+        }
+        $date = CarbonImmutable::parse($data['date'] ?? $invoice->invoice_date->toDateString());
+        $this->periods->assertPostable($company, $date, $user);
+        $invoice->loadMissing('lines.orderLine.product');
+        $lines = $data['lines'] ?? null;
+        if ($lines === null) {
+            $lines = [];
+            foreach ($invoice->lines as $l) {
+                $lines[] = ['line_id' => $l->purchase_order_line_id, 'quantity' => $l->quantity, 'unit_price' => $l->unit_price];
+            }
+        }
+        ['rows' => $rows, 'issues' => $issues, 'subtotal' => $subtotal, 'vat' => $vat] = $this->match($po, $lines);
+        $rate = isset($data['ewt_rate']) ? $this->number($data['ewt_rate'], 4) : $invoice->ewt_rate;
+        $ewt = DocumentMath::round(bcmul($subtotal, bcdiv($rate, '100', 8), 8));
+        $total = bcadd($subtotal, $vat, 2);
+        $due = array_key_exists('due_date', $data) ? ($data['due_date'] ?: null) : $invoice->due_date?->toDateString();
+
+        return DB::transaction(function () use ($company, $invoice, $number, $date, $due, $rows, $issues, $subtotal, $vat, $total, $rate, $ewt, $user) {
+            $before = $this->summary($invoice->lines);
+            $invoice->lines()->delete();
+            foreach ($rows as $r) {
+                $invoice->lines()->create($r);
+            }
+            $invoice->update([
+                'vendor_invoice_no' => $number, 'invoice_date' => $date->toDateString(), 'due_date' => $due,
+                'subtotal' => $subtotal, 'vat' => $vat, 'total' => $total, 'ewt_rate' => $rate, 'ewt_amount' => $ewt, 'net_payable' => bcsub($total, $ewt, 2),
+                'match_issues' => $issues ?: null, 'status' => $issues === [] ? PurchaseInvoice::POSTED : PurchaseInvoice::ON_HOLD,
+            ]);
+            $invoice->unsetRelation('lines');
+            $this->log->itemsChanged($invoice, $before, $this->summary($invoice->lines()->with('orderLine.product')->get()));
+            if ($issues === []) {
+                $this->post($company, $invoice, $user);
+                $this->log->log('purchase_invoice.matched', "Invoice {$number} now matches the order and receipts; posted", $invoice, company: $company, userId: $user->id);
+            }
+
+            return $invoice;
+        });
+    }
+
+    /**
+     * Checks billed lines against the order: quantity within what was accepted, price as ordered.
+     *
+     * @param  list<array{line_id: int|string, quantity: numeric-string|int|float, unit_price: numeric-string|int|float}>  $lines
+     * @return array{rows: list<array<string, mixed>>, issues: list<string>, subtotal: numeric-string, vat: numeric-string}
+     */
+    private function match(PurchaseOrder $po, array $lines): array
+    {
         $orderLines = PurchaseOrderLine::where('purchase_order_id', $po->id)->get()->keyBy('id');
         $rows = [];
         $issues = [];
@@ -84,29 +175,26 @@ class InvoiceService
             throw new PurchasingException('Enter a quantity for at least one line.');
         }
 
-        $vendor = Contact::withoutGlobalScopes()->findOrFail($po->vendor_id);
-        $rate = $ewtRate !== null && $ewtRate !== '' ? $this->number($ewtRate, 4) : $this->defaultWithholding($company, $vendor);
-        $ewt = DocumentMath::round(bcmul($subtotal, bcdiv($rate, '100', 8), 8)); // on the VAT-exclusive amount
-        $total = bcadd($subtotal, $vat, 2);
+        return ['rows' => $rows, 'issues' => $issues, 'subtotal' => $subtotal, 'vat' => $vat];
+    }
 
-        return DB::transaction(function () use ($company, $po, $vendorInvoiceNo, $date, $rows, $rate, $ewt, $subtotal, $vat, $total, $issues, $user) {
-            $invoice = PurchaseInvoice::create([
-                'company_id' => $company->id, 'vendor_invoice_no' => $vendorInvoiceNo, 'vendor_id' => $po->vendor_id, 'purchase_order_id' => $po->id,
-                'invoice_date' => $date->toDateString(), 'due_date' => $this->dueDate($po, $date), 'status' => $issues === [] ? PurchaseInvoice::POSTED : PurchaseInvoice::ON_HOLD,
-                'subtotal' => $subtotal, 'vat' => $vat, 'total' => $total, 'ewt_rate' => $rate, 'ewt_amount' => $ewt, 'net_payable' => bcsub($total, $ewt, 2),
-                'match_issues' => $issues ?: null, 'created_by' => $user->id,
-            ]);
-            foreach ($rows as $r) {
-                $invoice->lines()->create($r);
-            }
-            if ($issues === []) {
-                $this->post($company, $invoice, $user);
-            } else {
-                $this->log->log('purchase_invoice.held', "Held invoice {$invoice->vendor_invoice_no}: ".implode(' ', $issues), $invoice, company: $company, userId: $user->id);
-            }
+    /**
+     * @param  iterable<PurchaseInvoiceLine>  $lines
+     * @return list<string>
+     */
+    private function summary(iterable $lines): array
+    {
+        $out = [];
+        foreach ($lines as $l) {
+            $out[] = ($l->orderLine->product->sku ?? '#'.$l->purchase_order_line_id).' × '.self::plain((string) $l->quantity).' @ '.self::plain((string) $l->unit_price);
+        }
 
-            return $invoice;
-        });
+        return $out;
+    }
+
+    private static function plain(string $n): string
+    {
+        return str_contains($n, '.') ? rtrim(rtrim($n, '0'), '.') : $n;
     }
 
     /** Accepts a held invoice despite the mismatch. The quantity billed counts as invoiced from now on. */

@@ -6,6 +6,7 @@ use App\Modules\Foundation\Concerns\Audited;
 use App\Modules\Foundation\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
 /**
@@ -20,10 +21,11 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $next_service_date
  * @property string|null $service_note
  * @property bool $is_active
+ * @property Carbon|null $deleted_at
  */
 class Vehicle extends Model
 {
-    use Audited, BelongsToCompany;
+    use Audited, BelongsToCompany, SoftDeletes;
 
     public const AVAILABLE = 'available';
 

@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use ReflectionClass;
 use ReflectionMethod;
 use ReflectionNamedType;
 
@@ -18,7 +19,7 @@ class ActivityLogger
     /** Bookkeeping columns, and the status, whose moves are logged by the workflow that makes them. */
     private const SKIP = ['created_at', 'updated_at', 'status', 'password', 'remember_token'];
 
-    public function __construct(private CurrentCompany $current, private Request $request) {}
+    public function __construct(private CurrentCompany $current, private Request $request, private Attachables $types) {}
 
     /** @param  array<string, mixed>  $properties */
     public function log(string $event, string $description, ?Model $subject = null, array $properties = [], ?Company $company = null, ?int $userId = null): ActivityLog
@@ -113,23 +114,40 @@ class ActivityLogger
         return Str::limit($text, 120);
     }
 
+    /**
+     * The name, number or code of the record an *_id field points at: through the model's own BelongsTo for that
+     * key when it has one, else through the type another module registered under the field's name (warehouse_id →
+     * warehouse), so a link across modules still reads as a name without the model knowing the other module.
+     */
     private function related(Model $model, string $field, mixed $id): ?string
     {
-        $relation = Str::camel(substr($field, 0, -3));
-        if (! method_exists($model, $relation)) {
+        $belongsTo = $this->belongsToFor($model, $field);
+        if ($belongsTo !== null) {
+            $row = $belongsTo->getRelated()->newQueryWithoutScopes()->whereKey($id)->first();
+        } elseif (is_numeric($id)) {
+            $row = $this->types->find(substr($field, 0, -3), (int) $id);
+        } else {
             return null;
         }
-        $type = (new ReflectionMethod($model, $relation))->getReturnType();
-        if (! $type instanceof ReflectionNamedType || $type->getName() !== BelongsTo::class) {
-            return null;
-        }
-        $belongsTo = $model->{$relation}();
-        if (! $belongsTo instanceof BelongsTo) {
-            return null;
-        }
-        $row = $belongsTo->getRelated()->newQueryWithoutScopes()->whereKey($id)->first();
         $name = $row?->getAttribute('name') ?? $row?->getAttribute('number') ?? $row?->getAttribute('code');
 
         return is_scalar($name) ? (string) $name : null;
+    }
+
+    /** @return BelongsTo<Model, Model>|null */
+    private function belongsToFor(Model $model, string $field): ?BelongsTo
+    {
+        foreach ((new ReflectionClass($model))->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
+            $type = $method->getReturnType();
+            if ($method->isStatic() || $method->getNumberOfParameters() > 0 || ! $type instanceof ReflectionNamedType || $type->getName() !== BelongsTo::class) {
+                continue;
+            }
+            $relation = $model->{$method->getName()}();
+            if ($relation instanceof BelongsTo && $relation->getForeignKeyName() === $field) {
+                return $relation;
+            }
+        }
+
+        return null;
     }
 }

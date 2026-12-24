@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { FileQuestion, Truck, Wallet } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import RecordField from '@/components/foundation/record/RecordField.vue';
@@ -11,6 +11,7 @@ import RecordTrail, { type TrailStep } from '@/components/foundation/record/Reco
 import StatusPill from '@/components/foundation/StatusPill.vue';
 import { Button } from '@/components/ui/button';
 import { usePermissions } from '@/composables/usePermissions';
+import { useRecordForm } from '@/composables/useRecordForm';
 import { formatMoney } from '@/lib/format';
 
 type Line = { id: number; sku: string | null; name: string | null; quantity: string; unit: string | null; unit_price: string | null };
@@ -33,7 +34,7 @@ const fields = () => ({
     lead_time_days: q.value.lead_time_days?.toString() ?? '', payment_term_id: q.value.payment_term_id?.toString() ?? '',
     tax_rate: invited.value ? '12' : String(Number(q.value.tax_rate)), notes: q.value.notes ?? '',
 });
-const form = useForm(fields());
+const form = useRecordForm(() => q.value.id, fields);
 form.transform((d) => ({ ...d, lead_time_days: d.lead_time_days || null, payment_term_id: d.payment_term_id || null, notes: d.notes || null }));
 const save = () => form.post(`/purchasing/rfqs/${props.rfq.id}/quotations/${q.value.id}`, { preserveScroll: true, onSuccess: () => form.defaults(fields()).reset() });
 const discard = () => { form.reset(); form.clearErrors(); };

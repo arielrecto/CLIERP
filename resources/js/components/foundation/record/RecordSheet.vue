@@ -2,7 +2,9 @@
 import { router } from '@inertiajs/vue3';
 import { Camera, Trash2 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
+import type { RecordAction } from './actions';
 import RecordHistory from './RecordHistory.vue';
+import RecordMenu from './RecordMenu.vue';
 
 /**
  * The base layout for every record (contact, employee, and so on): one card holding the header with a large
@@ -29,6 +31,8 @@ const props = defineProps<{
     fileOwner?: { type: string; id: number } | null;
     /** Which record this is (alias and id, as its module registered it), for the change history beside the sheet. */
     history?: { type: string; id: number } | null;
+    /** The page's own choices for the ⋮ menu (cancel, reject…); Delete is always there, after them. */
+    actions?: RecordAction[];
 }>();
 const title = defineModel<string>('title', { required: true });
 const tab = defineModel<string>('tab', { required: true });
@@ -49,7 +53,10 @@ const removeImage = () => props.image && router.delete(`/foundation/files/${prop
 <template>
     <div class="flex flex-col gap-3">
         <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <slot name="crumbs" />
+            <div class="flex items-center gap-1">
+                <slot name="crumbs" />
+                <RecordMenu v-if="history && !creating" :actions="actions ?? []" :subject="history" />
+            </div>
             <slot name="trail" />
         </div>
         <div class="grid items-start gap-4" :class="history && !creating ? 'xl:grid-cols-[minmax(0,1fr)_20rem]' : ''">

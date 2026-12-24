@@ -7,6 +7,8 @@ use App\Modules\Foundation\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
@@ -17,10 +19,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $open_positions
  * @property string|null $responsibilities
  * @property bool $is_active
+ * @property Carbon|null $deleted_at
  */
 class Department extends Model
 {
-    use Audited, BelongsToCompany;
+    use Audited, BelongsToCompany, SoftDeletes;
 
     protected $fillable = ['company_id', 'name', 'division', 'manager_id', 'open_positions', 'responsibilities', 'is_active'];
 

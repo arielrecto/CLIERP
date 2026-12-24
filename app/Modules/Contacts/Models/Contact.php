@@ -10,6 +10,8 @@ use App\Modules\Foundation\Models\PaymentTerm;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 
 /**
  * One address book entry. A single contact can be customer, vendor and member at once.
@@ -29,10 +31,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $credit_limit
  * @property string|null $withholding_atc
  * @property bool $is_active
+ * @property Carbon|null $deleted_at
  */
 class Contact extends Model
 {
-    use Audited, BelongsToCompany, HasFiles;
+    use Audited, BelongsToCompany, HasFiles, SoftDeletes;
 
     public const KINDS = ['company', 'person'];
 

@@ -84,6 +84,30 @@ class SalesTest extends TestCase
         $this->put("/sales/orders/{$order->id}", ['lines' => [['product_id' => $corn->id, 'quantity' => 1]]])->assertSessionHasErrors('lines');
     }
 
+    public function test_a_draft_order_or_quotation_can_be_deleted_but_not_one_made_from_a_quotation(): void
+    {
+        [, $admin, $product, $customer] = $this->world([]);
+        $order = $this->order($admin, $customer, $product, null, '2');
+        $this->getJson("/foundation/records/sales_order/{$order->id}/deletion")->assertJson(['allowed' => true]);
+        $this->delete("/foundation/records/sales_order/{$order->id}")->assertRedirect('/sales/orders');
+        $this->assertSoftDeleted($order);
+
+        $this->post('/sales/quotations', ['contact_id' => $customer->id, 'quote_date' => '2026-03-10', 'valid_until' => now()->addMonth()->toDateString(), 'lines' => [['product_id' => $product->id, 'quantity' => 1]]]);
+        $q = Quotation::withoutGlobalScopes()->latest('id')->firstOrFail();
+        $this->post("/sales/quotations/{$q->id}/send");
+        $this->delete("/foundation/records/quotation/{$q->id}")->assertSessionHasErrors('delete');
+        $this->post("/sales/quotations/{$q->id}/accept");
+        $this->post("/sales/quotations/{$q->id}/convert")->assertSessionHasNoErrors();
+        $fromQuote = SalesOrder::withoutGlobalScopes()->latest('id')->firstOrFail();
+        $this->getJson("/foundation/records/sales_order/{$fromQuote->id}/deletion")->assertJson(['allowed' => false]);
+        $this->delete("/foundation/records/sales_order/{$fromQuote->id}")->assertSessionHasErrors('delete');
+
+        $this->post('/sales/quotations', ['contact_id' => $customer->id, 'quote_date' => '2026-03-10', 'valid_until' => now()->addMonth()->toDateString(), 'lines' => [['product_id' => $product->id, 'quantity' => 1]]]);
+        $draft = Quotation::withoutGlobalScopes()->latest('id')->firstOrFail();
+        $this->delete("/foundation/records/quotation/{$draft->id}")->assertRedirect('/sales/quotations');
+        $this->assertSoftDeleted($draft);
+    }
+
     public function test_the_best_single_rule_wins_and_rules_never_stack(): void
     {
         [$company, , $product, $customer] = $this->world([]);

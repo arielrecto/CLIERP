@@ -33,7 +33,6 @@ const convert = () => converting.value && convertForm.post(`/purchasing/requisit
 const rejecting = ref<Req | null>(null);
 const rejectNote = ref('');
 const reject = () => { if (rejecting.value && rejectNote.value) { act(rejecting.value, 'reject', { note: rejectNote.value }); rejecting.value = null; rejectNote.value = ''; } };
-const tone = (s: string) => ({ pending: 'closed', draft: 'inactive', approved: 'active', converted: 'active', rejected: 'locked' })[s] ?? 'inactive';
 </script>
 
 <template>
@@ -52,7 +51,7 @@ const tone = (s: string) => ({ pending: 'closed', draft: 'inactive', approved: '
                         <tr class="border-b" :data-testid="`pr-${r.number}`">
                             <td class="p-3 font-mono"><Link :href="`/purchasing/requisitions/${r.id}`" class="hover:underline" data-testid="pr-link">{{ r.number }}</Link> <button type="button" class="text-xs text-muted-foreground hover:underline" :aria-expanded="expanded.has(r.id)" @click="toggle(r.id)">items</button></td>
                             <td class="p-3">{{ r.department }}</td><td class="p-3">{{ r.need_by ?? '—' }}</td><td class="p-3 text-right tabular-nums">{{ money(r.total) }}</td><td class="p-3">{{ r.approver }}</td>
-                            <td class="p-3"><StatusPill :status="tone(r.status)" /><span class="ml-1 text-xs text-muted-foreground" :data-testid="`pr-status-${r.number}`">{{ label(r.status) }}</span></td>
+                            <td class="p-3"><StatusPill :status="r.status" :data-testid="`pr-status-${r.number}`" /></td>
                             <td class="p-3"><div class="flex flex-wrap justify-end gap-2">
                                 <Button v-if="r.status === 'draft' && can('purchasing.requisitions.create')" size="sm" variant="outline" :data-testid="`submit-${r.number}`" @click="act(r, 'submit')">Submit</Button>
                                 <Button v-if="r.can_decide" size="sm" :data-testid="`approve-${r.number}`" @click="act(r, 'approve')">Approve</Button>

@@ -6,18 +6,26 @@ use App\Models\User;
 use App\Modules\Foundation\Events\GoodsDelivered;
 use App\Modules\Foundation\Models\Company;
 use App\Modules\Foundation\Services\Attachables;
+use App\Modules\Foundation\Services\CurrentCompany;
+use App\Modules\Foundation\Services\Deletions;
 use App\Modules\Foundation\Services\ModuleRegistry;
+use App\Modules\Foundation\Services\Reopenings;
 use App\Modules\Foundation\Support\ModuleDefinition;
 use App\Modules\Foundation\Support\ReservationBook;
 use App\Modules\Foundation\Support\TaxableLedger;
 use App\Modules\Sales\Listeners\RecordOrderDelivery;
+use App\Modules\Sales\Models\PriceRule;
 use App\Modules\Sales\Models\Quotation;
 use App\Modules\Sales\Models\SalesInvoice;
 use App\Modules\Sales\Models\SalesOrder;
 use App\Modules\Sales\Models\Salesperson;
 use App\Modules\Sales\Services\DashboardWidgets;
+use App\Modules\Sales\Services\InvoiceService;
 use App\Modules\Sales\Services\OrderReservations;
+use App\Modules\Sales\Services\OrderService;
+use App\Modules\Sales\Services\QuotationService;
 use App\Modules\Sales\Services\SalesTaxEntries;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
@@ -40,6 +48,46 @@ class SalesServiceProvider extends ServiceProvider
         $types->register('sales_order', SalesOrder::class, 'sales.orders.view', 'sales.orders.create');
         $types->register('sales_invoice', SalesInvoice::class, 'sales.invoices.view', 'sales.invoices.create');
         $types->register('salesperson', Salesperson::class, 'sales.salespeople.view', 'sales.salespeople.manage');
+        $deletions = $this->app->make(Deletions::class);
+        $deletions->allow('quotation', '/sales/quotations', fn (Model $q) => $q instanceof Quotation && $q->status === Quotation::DRAFT ? null : 'Only a draft quotation can be deleted. Mark it declined instead.');
+        $deletions->allow('sales_order', '/sales/orders', fn (Model $o) => $o instanceof SalesOrder ? $this->app->make(OrderService::class)->deleteBlocker($o) : null);
+        $deletions->allow('sales_invoice', '/sales/invoices',
+            fn (Model $i) => $i instanceof SalesInvoice && $i->status === SalesInvoice::DRAFT ? null : 'A posted invoice stays on the books. Issue a credit note instead.',
+            function (Model $i) {
+                if ($i instanceof SalesInvoice) {
+                    $this->app->make(InvoiceService::class)->discard($i);
+                }
+            },
+            'Its order lines were freed to be invoiced again. Invoice the order again instead.');
+        $deletions->allow('salesperson', '/sales/salespeople', fn (Model $p) => SalesOrder::query()->where('salesperson_id', $p->getKey())->exists() || SalesInvoice::query()->where('salesperson_id', $p->getKey())->exists() ? 'This salesperson is on orders or invoices. Mark them inactive instead.' : null);
+        $deletions->usedBy('contact', fn (int $id) => PriceRule::query()->where('contact_id', $id)->exists() ? 'A price rule is set for this customer.' : null);
+        $deletions->usedBy('product', fn (int $id) => PriceRule::query()->where('product_id', $id)->exists() ? 'A price rule is set for this product.' : null);
+        $deletions->usedBy('employee', fn (int $id) => Salesperson::query()->where('employee_id', $id)->exists() ? 'This employee is set up as a salesperson.' : null);
+        $deletions->usedBy('warehouse', fn (int $id) => SalesOrder::query()->where('warehouse_id', $id)->exists() ? 'Sales orders ship from this warehouse.' : null);
+
+        $reopen = $this->app->make(Reopenings::class);
+        $quotes = fn () => $this->app->make(QuotationService::class);
+        $reopen->register('quotation', 'Reset to draft',
+            fn (Model $q) => $q instanceof Quotation && $q->status !== Quotation::DRAFT,
+            fn (Model $q) => $q instanceof Quotation ? $quotes()->reopenBlocker($q) : null,
+            function (Model $q) use ($quotes) {
+                if ($q instanceof Quotation) {
+                    $quotes()->reopen($q);
+                }
+            });
+        $orders = fn () => $this->app->make(OrderService::class);
+        $reopen->register('sales_order', 'Reset to draft',
+            fn (Model $o) => $o instanceof SalesOrder && $o->status !== SalesOrder::DRAFT,
+            function (Model $o) use ($orders) {
+                $company = $this->app->make(CurrentCompany::class)->get();
+
+                return $o instanceof SalesOrder && $company ? $orders()->reopenBlocker($company, $o) : null;
+            },
+            function (Model $o) use ($orders) {
+                if ($o instanceof SalesOrder) {
+                    $orders()->reopen($o);
+                }
+            });
         Event::listen(GoodsDelivered::class, RecordOrderDelivery::class);
         $this->loadMigrationsFrom(__DIR__.'/Database/migrations');
         $this->loadRoutesFrom(__DIR__.'/routes/web.php');

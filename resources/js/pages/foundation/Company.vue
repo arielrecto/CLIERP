@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { Building2, Clock, Receipt } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import RecordField from '@/components/foundation/record/RecordField.vue';
@@ -8,6 +8,7 @@ import RecordSection from '@/components/foundation/record/RecordSection.vue';
 import RecordSheet from '@/components/foundation/record/RecordSheet.vue';
 import StatusPill from '@/components/foundation/StatusPill.vue';
 import { usePermissions } from '@/composables/usePermissions';
+import { useRecordForm } from '@/composables/useRecordForm';
 import { label } from '@/lib/format';
 import type { CompanyRow } from '@/types';
 
@@ -28,7 +29,7 @@ const fields = () => ({
     name: c.value.name, legal_name: c.value.legal_name ?? '', tin: c.value.tin ?? '', tax_class: c.value.tax_class, currency: c.value.currency, timezone: c.value.timezone,
     status: c.value.status, costing: c.value.costing, invoice_prefix: c.value.invoice_prefix, coa_version: c.value.coa_version ?? '',
 });
-const form = useForm(fields());
+const form = useRecordForm(() => c.value.id, fields);
 const save = () => isNew.value
     ? form.post('/foundation/companies')
     : form.put(`/foundation/companies/${c.value.id}`, { preserveScroll: true, onSuccess: () => form.defaults(fields()).reset() });

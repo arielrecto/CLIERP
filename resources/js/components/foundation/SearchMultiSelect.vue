@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Check, ChevronDown, X } from '@lucide/vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue';
+import { matchesSearch } from '@/lib/search';
 
 /**
  * Pick several records from a long list: type to narrow it, click (or Enter) to add or remove one. What is
@@ -23,8 +24,7 @@ const active = ref(0);
 
 const chosen = computed(() => model.value.map((v) => props.options.find((o) => o.value === v)).filter((o): o is Option => o !== undefined));
 const shown = computed(() => {
-    const q = query.value.trim().toLowerCase();
-    return q ? props.options.filter((o) => o.label.toLowerCase().includes(q) || (o.hint ?? '').toLowerCase().includes(q)) : props.options;
+    return props.options.filter((o) => matchesSearch(query.value, o.label, o.hint));
 });
 const isOn = (v: number) => model.value.includes(v);
 

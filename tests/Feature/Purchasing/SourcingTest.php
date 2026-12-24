@@ -2,11 +2,11 @@
 
 namespace Tests\Feature\Purchasing;
 
+use App\Modules\Foundation\Models\ActivityLog;
 use App\Modules\Purchasing\Models\Agreement;
 use App\Modules\Purchasing\Models\PurchaseOrder;
 use App\Modules\Purchasing\Models\Requisition;
 use App\Modules\Purchasing\Models\Rfq;
-use App\Modules\Purchasing\Models\VendorQuotation;
 use App\Modules\Purchasing\Services\AgreementService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -146,7 +146,12 @@ class SourcingTest extends TestCase
         $this->get("/purchasing/rfqs/{$rfq->id}")->assertInertia(fn (Assert $p) => $p->where('rfq.priced_by', $vendor->name)
             ->where('rfq.lines.0.unit_price', '1395.0000')->where('rfq.lines.0.amount', '279000.00')->where('rfq.lines.0.tax', '33480.00'));
         $this->put("/purchasing/rfqs/{$rfq->id}", ['reply_by' => now()->addWeeks(3)->toDateString()])->assertSessionHasErrors('status'); // no longer open
-        $this->assertSame(['awarded', 'received', 'declined'], [$q($vendor)->fresh()->status, VendorQuotation::find($q($second)->id)->status === 'declined' ? 'received' : 'x', $q($third)->fresh()->status]);
+        // The vendor who quoted and lost is declined; the one who never answered stays invited, so it never counts as a quote.
+        $this->assertSame(['awarded', 'declined', 'invited'], [$q($vendor)->fresh()->status, $q($second)->fresh()->status, $q($third)->fresh()->status]);
+        $this->get("/purchasing/rfqs/{$rfq->id}")->assertInertia(fn (Assert $p) => $p->where('rfq.quotations.2.lowest', false)->where('rfq.quotations.2.total', null));
+        // The RFQ's history names the order it became, not its id.
+        $change = collect(ActivityLog::where('event', 'record.changed')->where('subject_id', $rfq->id)->get()->map->changeList()->flatten(1))->firstWhere('label', 'purchase order');
+        $this->assertSame($po->number, $change['to'] ?? null);
         $this->assertSame('converted', $pr->fresh()->status);
 
         // The trail reads Requisition → RFQ → Purchase order → Bill on every page of the chain.

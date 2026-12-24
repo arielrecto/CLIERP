@@ -93,6 +93,16 @@ class QuotationService
         $q->update(['status' => Quotation::DECLINED]);
     }
 
+    public function reopenBlocker(Quotation $q): ?string
+    {
+        return $q->status === Quotation::CONVERTED ? 'It became a sales order. Cancel that order and make a new quotation instead.' : null;
+    }
+
+    public function reopen(Quotation $q): void
+    {
+        $q->update(['status' => Quotation::DRAFT]);
+    }
+
     /** An accepted quotation becomes a draft sales order with the same lines and prices. */
     public function convert(Company $company, User $user, Quotation $q, ?int $warehouseId): SalesOrder
     {

@@ -6,6 +6,7 @@ use App\Modules\Foundation\Concerns\Audited;
 use App\Modules\Foundation\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
 /**
@@ -17,10 +18,11 @@ use Illuminate\Support\Carbon;
  * @property string $status
  * @property int|null $purchase_order_id
  * @property string|null $notes
+ * @property Carbon|null $deleted_at
  */
 class Rfq extends Model
 {
-    use Audited, BelongsToCompany;
+    use Audited, BelongsToCompany, SoftDeletes;
 
     public const OPEN = 'open';
 

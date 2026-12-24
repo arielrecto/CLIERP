@@ -37,6 +37,12 @@ class VendorQuotation extends Model
         return ['tax_rate' => 'decimal:4'];
     }
 
+    /** Whether the vendor has given prices (being declined after someone else won does not make an unanswered invite a quote). */
+    public function hasQuoted(): bool
+    {
+        return $this->status !== self::INVITED && $this->lines->isNotEmpty();
+    }
+
     /** @return BelongsTo<Contact, $this> */
     public function vendor(): BelongsTo
     {

@@ -38,6 +38,12 @@ final class Attachables
         return isset($this->types[$alias]) ? $this->types[$alias]['model']::query()->find($id) : null;
     }
 
+    /** @return class-string<Model>|null */
+    public function model(string $alias): ?string
+    {
+        return $this->types[$alias]['model'] ?? null;
+    }
+
     public function viewPermission(string $alias): ?string
     {
         return $this->types[$alias]['view'] ?? null;

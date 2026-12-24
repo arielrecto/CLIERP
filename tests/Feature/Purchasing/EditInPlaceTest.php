@@ -81,4 +81,47 @@ class EditInPlaceTest extends TestCase
         $this->put("/purchasing/rfqs/{$rfq->id}", ['reply_by' => '2026-12-30', 'vendor_ids' => [$vendor->id]])->assertSessionHasNoErrors();
         $this->assertSame([$vendor->id], $rfq->quotations()->pluck('vendor_id')->all());
     }
+
+    public function test_drafts_nothing_came_before_can_be_deleted_and_the_rest_are_cancelled(): void
+    {
+        [$company, $admin, $rice, , $vendor] = $this->world();
+        $this->actingAs($admin)->post('/purchasing/orders', ['vendor_id' => $vendor->id, 'order_date' => '2026-03-10', 'lines' => [['product_id' => $rice->id, 'quantity' => 1, 'unit_price' => 10]]]);
+        $po = PurchaseOrder::firstOrFail();
+        $this->getJson("/foundation/records/purchase_order/{$po->id}/deletion")->assertJson(['allowed' => true]);
+        $this->delete("/foundation/records/purchase_order/{$po->id}")->assertRedirect('/purchasing/orders');
+        // Archived, not erased: gone from the lists, still on file with its lines and a history line.
+        $this->assertSame([0, 1, 1], [PurchaseOrder::count(), PurchaseOrder::withTrashed()->count(), PurchaseOrder::withTrashed()->firstOrFail()->lines()->count()]);
+        $this->assertSame('Deleted '.$po->number, ActivityLog::where('event', 'purchase_order.deleted')->value('description'));
+        $this->get("/purchasing/orders/{$po->id}")->assertNotFound();
+
+        // A submitted order is cancelled, not deleted.
+        $this->post('/purchasing/orders', ['vendor_id' => $vendor->id, 'order_date' => '2026-03-10', 'lines' => [['product_id' => $rice->id, 'quantity' => 1, 'unit_price' => 10]]]);
+        $po = PurchaseOrder::firstOrFail();
+        $this->post("/purchasing/orders/{$po->id}/submit");
+        $this->getJson("/foundation/records/purchase_order/{$po->id}/deletion")->assertJson(['allowed' => false]);
+        $this->delete("/foundation/records/purchase_order/{$po->id}")->assertSessionHasErrors('delete');
+        $this->assertSame(1, PurchaseOrder::count());
+
+        $this->post('/purchasing/requisitions', ['department' => 'Store', 'lines' => [['product_id' => $rice->id, 'quantity' => 4, 'unit_price' => 50]]]);
+        $pr = Requisition::firstOrFail();
+        $this->delete("/foundation/records/requisition/{$pr->id}")->assertRedirect('/purchasing/requisitions');
+        $this->assertSame(0, Requisition::count());
+
+        // An RFQ goes while no vendor has quoted; after a quote it is closed instead.
+        $this->post('/purchasing/rfqs', ['reply_by' => '2026-12-31', 'vendor_ids' => [$vendor->id], 'lines' => [['product_id' => $rice->id, 'quantity' => 10]]]);
+        $rfq = Rfq::firstOrFail();
+        $this->delete("/foundation/records/rfq/{$rfq->id}")->assertRedirect('/purchasing/rfqs');
+        $this->assertSame(0, Rfq::count());
+        $this->post('/purchasing/rfqs', ['reply_by' => '2026-12-31', 'vendor_ids' => [$vendor->id], 'lines' => [['product_id' => $rice->id, 'quantity' => 10]]]);
+        $rfq = Rfq::with('lines', 'quotations')->firstOrFail();
+        $q = $rfq->quotations->first();
+        $this->post("/purchasing/rfqs/{$rfq->id}/quotations/{$q->id}", ['prices' => [$rfq->lines->first()->id => 40], 'tax_rate' => 12])->assertSessionHasNoErrors();
+        $this->getJson("/foundation/records/rfq/{$rfq->id}/deletion")->assertJson(['allowed' => false]);
+        $this->delete("/foundation/records/rfq/{$rfq->id}")->assertSessionHasErrors('delete');
+
+        // The PO an RFQ award makes keeps its source: cancel, not delete.
+        $this->post("/purchasing/rfqs/{$rfq->id}/quotations/{$q->id}/award")->assertSessionHasNoErrors();
+        $awarded = PurchaseOrder::latest('id')->firstOrFail();
+        $this->delete("/foundation/records/purchase_order/{$awarded->id}")->assertSessionHasErrors('delete');
+    }
 }

@@ -10,12 +10,14 @@ import RecordLine from '@/components/foundation/record/RecordLine.vue';
 import RecordSection from '@/components/foundation/record/RecordSection.vue';
 import RecordTotals from '@/components/foundation/record/RecordTotals.vue';
 import RecordTrail, { type TrailStep } from '@/components/foundation/record/RecordTrail.vue';
+import type { RecordAction } from '@/components/foundation/record/actions';
 import RecordSheet from '@/components/foundation/record/RecordSheet.vue';
 import StatusPill from '@/components/foundation/StatusPill.vue';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { usePermissions } from '@/composables/usePermissions';
+import { useRecordForm } from '@/composables/useRecordForm';
 import { formatMoney, label } from '@/lib/format';
 
 type Req = {
@@ -28,7 +30,6 @@ const BLANK: Req = { id: 0, number: '', department: '', need_by: null, status: '
 const { can } = usePermissions();
 const r = computed(() => props.requisition ?? BLANK);
 const money = (v: string | number) => formatMoney(Number(v));
-const tone = (s: string) => ({ pending: 'closed', draft: 'inactive', approved: 'active', converted: 'active', rejected: 'locked' })[s] ?? 'inactive';
 const canEdit = computed(() => (isNew.value || r.value.status === 'draft') && can('purchasing.requisitions.create'));
 const tabs = computed(() => isNew.value ? [] : [{ key: 'details', label: 'Details' }, { key: 'lines', label: 'Items' }]);
 const tab = ref('details');
@@ -38,7 +39,7 @@ const fields = () => ({
     department: r.value.department, need_by: r.value.need_by ?? '', notes: r.value.notes ?? '',
     lines: (isNew.value ? [{ product_id: '', quantity: '', unit_price: '', tax_rate: '0' }] : r.value.lines.map((l) => ({ product_id: String(l.product_id), quantity: String(Number(l.quantity)), unit_price: String(Number(l.unit_price)), tax_rate: '0' }))) as DocLine[],
 });
-const form = useForm(fields());
+const form = useRecordForm(() => r.value.id, fields);
 const lineErrors = computed(() => Object.entries(form.errors).filter(([k]) => k.startsWith('lines')).map(([, m]) => m).join(' '));
 const estimate = computed(() => form.lines.reduce((s, l) => s + Number(l.quantity || 0) * Number(l.unit_price || 0), 0));
 form.transform((d) => ({
@@ -50,6 +51,9 @@ const save = () => isNew.value
     : form.put(`/purchasing/requisitions/${r.value.id}`, { preserveScroll: true, onSuccess: () => form.defaults(fields()).reset() });
 const discard = () => { if (isNew.value) { router.visit('/purchasing/requisitions'); return; } form.reset(); form.clearErrors(); };
 const act = (a: string, data: Record<string, string> = {}) => router.post(`/purchasing/requisitions/${r.value.id}/${a}`, data, { preserveScroll: true });
+const actions = computed<RecordAction[]>(() => [
+    { label: 'Reject', testid: 'reject-requisition', when: r.value.can_decide, run: () => (rejecting.value = true) },
+]);
 
 const converting = ref(false);
 const convertForm = useForm({ vendor_id: '' });
@@ -62,7 +66,7 @@ const reject = () => { if (note.value) { act('reject', { note: note.value }); re
 <template>
     <Head :title="isNew ? 'New requisition' : r.number" />
     <div class="p-4 md:p-6">
-        <RecordSheet :history="isNew ? null : { type: 'requisition', id: r.id }" v-model:tab="tab" :title="isNew ? 'New requisition' : r.number" :initials="isNew ? '+' : r.department.slice(0, 2)" tone="sage" :tabs="tabs" :creating="isNew" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
+        <RecordSheet :actions="actions" :history="isNew ? null : { type: 'requisition', id: r.id }" v-model:tab="tab" :title="isNew ? 'New requisition' : r.number" :initials="isNew ? '+' : r.department.slice(0, 2)" tone="sage" :tabs="tabs" :creating="isNew" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
             <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/purchasing/requisitions" class="underline">Requisitions</Link> / {{ isNew ? 'New' : r.number }}</p></template>
             <template v-if="!isNew" #lines>
                 <RecordLine :icon="Building2">{{ r.department }}</RecordLine>
@@ -71,11 +75,10 @@ const reject = () => { if (note.value) { act('reject', { note: note.value }); re
             </template>
             <template v-if="!isNew && r.trail" #trail><RecordTrail :steps="r.trail" current="requisition" /></template>
             <template v-if="!isNew" #status>
-                <StatusPill :status="tone(r.status)" /><span class="text-sm text-muted-foreground" data-testid="pr-status">{{ label(r.status) }}</span>
+                <StatusPill :status="r.status" data-testid="pr-status" />
                 <div class="flex flex-wrap justify-end gap-2">
                     <Button v-if="r.status === 'draft' && can('purchasing.requisitions.create')" size="sm" variant="outline" data-testid="submit-requisition" @click="act('submit')">Submit</Button>
                     <Button v-if="r.can_decide" size="sm" data-testid="approve-requisition" @click="act('approve')">Approve</Button>
-                    <Button v-if="r.can_decide" size="sm" variant="outline" @click="rejecting = true">Reject</Button>
                     <Button v-if="r.status === 'approved' && can('purchasing.orders.create')" size="sm" data-testid="convert-requisition" @click="converting = true">Make PO</Button>
                 </div>
             </template>

@@ -207,6 +207,32 @@ class PurchasingPagesTest extends TestCase
         $this->actingAs($viewer)->put('/purchasing/approvals/1', ['up_to' => 5])->assertForbidden();
     }
 
+    public function test_a_held_bill_is_corrected_in_place_and_posts_once_it_matches(): void
+    {
+        [$company, $admin, $product, $vendor] = $this->setUpCompany();
+        $po = $this->approvedOrder($company, $admin, $product, $vendor);
+        $line = $po->lines->first();
+        $line->update(['accepted_quantity' => '10']);
+
+        $this->actingAs($admin)->post("/purchasing/orders/{$po->id}/invoices", ['invoice_no' => 'INV-9', 'date' => '2026-03-15', 'lines' => [['line_id' => $line->id, 'quantity' => 4, 'unit_price' => 1100]]])->assertSessionHasNoErrors();
+        $bill = PurchaseInvoice::firstOrFail();
+        $this->assertSame('on_hold', $bill->status); // price differs from the order
+        $this->get("/purchasing/invoices/{$bill->id}")->assertInertia(fn (Assert $p) => $p->has('orderLines', 1)->where('invoice.lines.0.line_id', $line->id));
+
+        // Still wrong: it stays on hold with the new figures.
+        $this->put("/purchasing/invoices/{$bill->id}", ['invoice_no' => 'INV-9A', 'date' => '2026-03-15', 'lines' => [['line_id' => $line->id, 'quantity' => 12, 'unit_price' => 1000]]])->assertSessionHasNoErrors();
+        $this->assertSame(['on_hold', 'INV-9A', '12000.00'], [$bill->fresh()->status, $bill->fresh()->vendor_invoice_no, (string) $bill->fresh()->subtotal]);
+        $this->assertSame('0.0000', (string) $line->fresh()->invoiced_quantity);
+
+        // Fixed: it matches, posts, and the billed quantity counts as invoiced.
+        $this->put("/purchasing/invoices/{$bill->id}", ['invoice_no' => 'INV-9A', 'date' => '2026-03-15', 'due_date' => '2026-04-30', 'lines' => [['line_id' => $line->id, 'quantity' => 4, 'unit_price' => 1000]]])->assertSessionHasNoErrors();
+        $bill->refresh();
+        $this->assertSame(['posted', '4000.00', '4480.00', '2026-04-30'], [$bill->status, (string) $bill->subtotal, (string) $bill->total, $bill->due_date?->toDateString()]);
+        $this->assertSame('4.0000', (string) $line->fresh()->invoiced_quantity);
+        $this->put("/purchasing/invoices/{$bill->id}", ['invoice_no' => 'INV-9A', 'date' => '2026-03-15', 'lines' => [['line_id' => $line->id, 'quantity' => 1, 'unit_price' => 1000]]])->assertSessionHasErrors('lines');
+        $this->get("/purchasing/invoices/{$bill->id}")->assertInertia(fn (Assert $p) => $p->has('orderLines', 0));
+    }
+
     public function test_a_held_invoice_needs_the_override_permission(): void
     {
         [$company, $admin, $product, $vendor] = $this->setUpCompany();

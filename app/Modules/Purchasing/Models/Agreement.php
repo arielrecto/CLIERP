@@ -8,6 +8,7 @@ use App\Modules\Foundation\Concerns\BelongsToCompany;
 use App\Modules\Products\Models\Product;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
 /**
@@ -23,10 +24,11 @@ use Illuminate\Support\Carbon;
  * @property Carbon $valid_to
  * @property bool $is_active
  * @property string|null $notes
+ * @property Carbon|null $deleted_at
  */
 class Agreement extends Model
 {
-    use Audited, BelongsToCompany;
+    use Audited, BelongsToCompany, SoftDeletes;
 
     protected $table = 'purchase_agreements';
 

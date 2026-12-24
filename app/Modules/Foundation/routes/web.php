@@ -8,6 +8,7 @@ use App\Modules\Foundation\Http\Controllers\ModuleController;
 use App\Modules\Foundation\Http\Controllers\NumberingController;
 use App\Modules\Foundation\Http\Controllers\PaymentMethodController;
 use App\Modules\Foundation\Http\Controllers\PaymentTermController;
+use App\Modules\Foundation\Http\Controllers\RecordActionsController;
 use App\Modules\Foundation\Http\Controllers\RecordActivityController;
 use App\Modules\Foundation\Http\Controllers\RoleController;
 use App\Modules\Foundation\Http\Controllers\UserController;
@@ -18,6 +19,12 @@ Route::middleware(['web', 'auth', 'verified'])->prefix('foundation')->name('foun
     Route::get('files/{file}', [FileController::class, 'show'])->whereNumber('file')->name('files.show');
     Route::delete('files/{file}', [FileController::class, 'destroy'])->whereNumber('file')->name('files.destroy');
     Route::get('activity/{type}/{id}', RecordActivityController::class)->where('type', '[a-z_]+')->whereNumber('id')->name('activity.record');
+    Route::get('records/{type}/{id}/deletion', [RecordActionsController::class, 'deletion'])->where('type', '[a-z_]+')->whereNumber('id')->name('records.deletion');
+    Route::delete('records/{type}/{id}', [RecordActionsController::class, 'destroy'])->where('type', '[a-z_]+')->whereNumber('id')->name('records.destroy');
+    Route::get('records/{type}/{id}/reopening', [RecordActionsController::class, 'reopening'])->where('type', '[a-z_]+')->whereNumber('id')->name('records.reopening');
+    Route::post('records/{type}/{id}/reopen', [RecordActionsController::class, 'reopen'])->where('type', '[a-z_]+')->whereNumber('id')->name('records.reopen');
+    Route::get('deleted', [RecordActionsController::class, 'deleted'])->name('deleted.index');
+    Route::post('deleted/{type}/{id}/restore', [RecordActionsController::class, 'restore'])->where('type', '[a-z_]+')->whereNumber('id')->name('deleted.restore');
     Route::post('company/switch', [CompanyController::class, 'switch'])->name('company.switch');
 
     Route::get('companies', [CompanyController::class, 'index'])->middleware('can:foundation.companies.view')->name('companies.index');

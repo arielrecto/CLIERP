@@ -7,6 +7,7 @@ use App\Modules\Contacts\Models\Contact;
 use App\Modules\Foundation\Models\Company;
 use App\Modules\Foundation\Services\ActivityLogger;
 use App\Modules\Foundation\Services\DocumentNumberGenerator;
+use App\Modules\Foundation\Support\LineSummary;
 use App\Modules\Sales\Models\SalesInvoice;
 use App\Modules\Sales\Models\SalesOrder;
 use App\Modules\Sales\Models\SalesOrderLine;
@@ -56,7 +57,8 @@ class InvoiceService
     }
 
     /**
-     * A draft's due date and notes can still change; amounts always follow what was delivered.
+     * A draft can still change in full: dates, notes and the billed lines. Lines come from its own order, and each
+     * bills no more than was delivered and not invoiced elsewhere. Sending no lines keeps them.
      *
      * @param  array<string, mixed>  $data
      */
@@ -65,7 +67,61 @@ class InvoiceService
         if ($invoice->status !== SalesInvoice::DRAFT) {
             throw new SalesException('Only a draft invoice can be changed.');
         }
-        $invoice->update(['due_date' => $data['due_date'], 'notes' => $data['notes'] ?? null]);
+        $date = (string) ($data['invoice_date'] ?? $invoice->invoice_date->toDateString());
+        if ((string) $data['due_date'] < $date) {
+            throw new SalesException('The due date cannot come before the invoice date.');
+        }
+        $lines = isset($data['lines']) ? (array) $data['lines'] : null;
+
+        DB::transaction(function () use ($invoice, $data, $date, $lines) {
+            $header = ['invoice_date' => $date, 'due_date' => $data['due_date'], 'notes' => $data['notes'] ?? null];
+            if ($lines !== null) {
+                $invoice->load('lines.product:id,sku');
+                $before = LineSummary::of($invoice->lines);
+                // Put back what this draft billed, so the limits below count only other invoices.
+                foreach ($invoice->lines as $old) {
+                    $orderLine = SalesOrderLine::find($old->sales_order_line_id);
+                    $orderLine?->update(['invoiced_quantity' => bcsub(SalesMath::decimal($orderLine->invoiced_quantity), SalesMath::decimal($old->quantity), 4)]);
+                }
+                $rows = [];
+                foreach ($lines as $i => $l) {
+                    $l = is_array($l) ? $l : [];
+                    $n = $i + 1;
+                    $orderLine = SalesOrderLine::with('product')->where('sales_order_id', $invoice->sales_order_id)->find((int) ($l['order_line_id'] ?? 0));
+                    if (! $orderLine) {
+                        throw new SalesException("Line {$n} is not on the order this invoice bills.");
+                    }
+                    $qty = SalesMath::decimal($l['quantity'] ?? null);
+                    if (bccomp($qty, '0', 4) <= 0) {
+                        throw new SalesException("Line {$n}: the quantity must be greater than zero.");
+                    }
+                    $open = $this->invoiceable($orderLine);
+                    if (bccomp($qty, $open, 4) > 0) {
+                        $sku = $orderLine->product->sku ?? '';
+                        throw new SalesException("Line {$n}: only {$this->plain($open)} of {$sku} is delivered and not invoiced.");
+                    }
+                    $price = SalesMath::decimal($l['unit_price'] ?? $orderLine->unit_price);
+                    $rate = SalesMath::decimal($orderLine->tax_rate);
+                    $rows[] = ['order_line' => $orderLine, 'quantity' => $qty, 'unit_price' => $price, 'tax_rate' => $rate] + SalesMath::line($qty, $price, $rate);
+                    $orderLine->update(['invoiced_quantity' => bcadd(SalesMath::decimal($orderLine->invoiced_quantity), $qty, 4)]);
+                }
+                if ($rows === []) {
+                    throw new SalesException('An invoice needs at least one line.');
+                }
+                $invoice->lines()->delete();
+                foreach ($rows as $r) {
+                    $invoice->lines()->create(['sales_order_line_id' => $r['order_line']->id, 'product_id' => $r['order_line']->product_id, 'quantity' => $r['quantity'], 'unit_price' => $r['unit_price'], 'tax_rate' => $r['tax_rate'], 'amount' => $r['amount'], 'tax' => $r['tax'], 'credited_quantity' => '0']);
+                }
+                $header += SalesMath::totals($rows);
+                $this->log->itemsChanged($invoice, $before, LineSummary::of($invoice->lines()->with('product:id,sku')->get()));
+            }
+            $invoice->update($header);
+        });
+    }
+
+    private function plain(string $n): string
+    {
+        return str_contains($n, '.') ? rtrim(rtrim($n, '0'), '.') : $n;
     }
 
     public function post(Company $company, User $user, SalesInvoice $invoice): void
@@ -95,8 +151,7 @@ class InvoiceService
                 $orderLine = SalesOrderLine::find($line->sales_order_line_id);
                 $orderLine?->update(['invoiced_quantity' => bcsub(SalesMath::decimal($orderLine->invoiced_quantity), SalesMath::decimal($line->quantity), 4)]);
             }
-            $invoice->lines()->delete();
-            $invoice->delete();
+            $invoice->delete(); // archived with its lines, which no longer count as invoiced
         });
     }
 

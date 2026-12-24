@@ -6,6 +6,8 @@ use App\Modules\Foundation\Concerns\Audited;
 use App\Modules\Foundation\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 
 /**
  * The person credited with a sale. May be linked to an employee when the Employees module is installed. The link is a plain id, resolved through EmployeeDirectory, so Sales never reads Employees tables.
@@ -19,10 +21,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property numeric-string $monthly_target
  * @property int|null $commission_plan_id
  * @property bool $is_active
+ * @property Carbon|null $deleted_at
  */
 class Salesperson extends Model
 {
-    use Audited, BelongsToCompany;
+    use Audited, BelongsToCompany, SoftDeletes;
 
     protected $table = 'salespeople';
 

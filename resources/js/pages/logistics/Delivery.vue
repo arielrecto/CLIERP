@@ -7,12 +7,14 @@ import RecordLines, { type DocLine } from '@/components/foundation/record/Record
 import RecordField from '@/components/foundation/record/RecordField.vue';
 import RecordLine from '@/components/foundation/record/RecordLine.vue';
 import RecordSection from '@/components/foundation/record/RecordSection.vue';
+import type { RecordAction } from '@/components/foundation/record/actions';
 import RecordSheet from '@/components/foundation/record/RecordSheet.vue';
 import StatusPill from '@/components/foundation/StatusPill.vue';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { usePermissions } from '@/composables/usePermissions';
+import { useRecordForm } from '@/composables/useRecordForm';
 
 type Delivery = {
     id: number; number: string; status: string; customer: string; address: string; phone: string | null; reference: string | null; warehouse: string | null; vehicle_id: number | null; vehicle: string | null;
@@ -37,7 +39,7 @@ const tabs = computed(() => isNew.value ? [] : [{ key: 'details', label: 'Detail
 const tab = ref('details');
 
 const fields = () => ({ vehicle_id: d.value.vehicle_id ? String(d.value.vehicle_id) : '', driver: d.value.driver ?? '', date: d.value.date, time: d.value.time ?? '' });
-const form = useForm(fields());
+const form = useRecordForm(() => d.value.id, fields);
 const vehicleOptions = computed(() => [{ value: '', label: 'No vehicle yet' }, ...props.vehicles.map((v) => ({ value: String(v.id), label: `${v.plate} · ${v.description}${v.status === 'maintenance' ? ' (maintenance)' : ''}` }))]);
 const save = () => form.transform((x) => ({ ...x, vehicle_id: x.vehicle_id || null, driver: x.driver || null, time: x.time || null }))
     .post(`/logistics/deliveries/${d.value.id}/schedule`, { preserveScroll: true, onSuccess: () => form.defaults(fields()).reset() });
@@ -55,6 +57,10 @@ newForm.transform((x) => ({
 }));
 const create = () => newForm.post('/logistics/deliveries');
 const post = (action: string) => router.post(`/logistics/deliveries/${d.value.id}/${action}`, {}, { preserveScroll: true });
+const actions = computed<RecordAction[]>(() => [
+    { label: 'Mark failed', testid: 'fail-delivery', when: ['loading', 'in_transit'].includes(d.value.status) && can('logistics.deliveries.dispatch'), run: () => (failing.value = true) },
+    { label: 'Cancel delivery', testid: 'cancel-delivery', when: ['draft', 'ready', 'failed'].includes(d.value.status) && can('logistics.deliveries.create'), confirm: `${d.value.number} stays on file as cancelled.`, run: () => post('cancel') },
+]);
 
 const failing = ref(false);
 const fail = useForm({ reason: '' });
@@ -64,7 +70,7 @@ const saveFail = () => fail.post(`/logistics/deliveries/${d.value.id}/fail`, { p
 <template>
     <Head :title="isNew ? 'New delivery' : d.number" />
     <div class="p-4 md:p-6">
-        <RecordSheet :history="isNew ? null : { type: 'delivery', id: d.id }" v-model:tab="tab" :title="isNew ? 'New delivery' : d.number" tone="sage" :tabs="tabs" :creating="isNew" :dirty="form.isDirty" :processing="isNew ? newForm.processing : form.processing" @save="isNew ? create() : save()" @discard="isNew ? router.visit('/logistics/deliveries') : discard()">
+        <RecordSheet :actions="actions" :history="isNew ? null : { type: 'delivery', id: d.id }" v-model:tab="tab" :title="isNew ? 'New delivery' : d.number" tone="sage" :tabs="tabs" :creating="isNew" :dirty="form.isDirty" :processing="isNew ? newForm.processing : form.processing" @save="isNew ? create() : save()" @discard="isNew ? router.visit('/logistics/deliveries') : discard()">
             <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/logistics/deliveries" class="underline">Deliveries</Link> / {{ isNew ? 'New' : d.number }}</p></template>
             <template v-if="!isNew" #lines>
                 <RecordLine :icon="MapPin">{{ d.customer }} · {{ d.address }}</RecordLine>
@@ -78,8 +84,6 @@ const saveFail = () => fail.post(`/logistics/deliveries/${d.value.id}/fail`, { p
                     <Button v-if="d.status === 'ready' && can('logistics.deliveries.dispatch')" size="sm" data-testid="load-delivery" @click="post('load')">Start loading</Button>
                     <Button v-if="d.status === 'loading' && can('logistics.deliveries.dispatch')" size="sm" data-testid="dispatch-delivery" @click="post('dispatch')">Send out</Button>
                     <Button v-if="d.status === 'in_transit' && can('logistics.deliveries.dispatch')" size="sm" data-testid="complete-delivery" @click="post('complete')">Mark delivered</Button>
-                    <Button v-if="['loading', 'in_transit'].includes(d.status) && can('logistics.deliveries.dispatch')" size="sm" variant="outline" @click="failing = true">Mark failed</Button>
-                    <Button v-if="['draft', 'ready', 'failed'].includes(d.status) && can('logistics.deliveries.create')" size="sm" variant="ghost" data-testid="cancel-delivery" @click="post('cancel')">Cancel</Button>
                 </div>
             </template>
 

@@ -6,6 +6,7 @@ import FormField from '@/components/foundation/FormField.vue';
 import RecordField from '@/components/foundation/record/RecordField.vue';
 import RecordLine from '@/components/foundation/record/RecordLine.vue';
 import RecordSection from '@/components/foundation/record/RecordSection.vue';
+import type { RecordAction } from '@/components/foundation/record/actions';
 import RecordSheet from '@/components/foundation/record/RecordSheet.vue';
 import StatusPill from '@/components/foundation/StatusPill.vue';
 import { Button } from '@/components/ui/button';
@@ -42,6 +43,9 @@ form.transform((d) => ({ date: d.date, reason: d.reason, warehouse_id: d.warehou
 const save = () => { if (form.order_id) form.post(`/purchasing/orders/${form.order_id}/returns`); else form.setError('order_id', 'Choose the purchase order the goods came on.'); };
 const discard = () => router.visit('/purchasing/returns');
 const act = (a: string, data: Record<string, string> = {}) => router.post(`/purchasing/returns/${r.value.id}/${a}`, data, { preserveScroll: true });
+const actions = computed<RecordAction[]>(() => [
+    { label: 'Reject', testid: 'reject-return', when: r.value.status === 'pending' && can('purchasing.returns.approve'), run: () => (rejecting.value = true) },
+]);
 const rejecting = ref(false);
 const note = ref('');
 const reject = () => { if (note.value) { act('reject', { note: note.value }); rejecting.value = false; note.value = ''; } };
@@ -50,7 +54,7 @@ const reject = () => { if (note.value) { act('reject', { note: note.value }); re
 <template>
     <Head :title="isNew ? 'New vendor return' : r.number" />
     <div class="p-4 md:p-6">
-        <RecordSheet :history="isNew ? null : { type: 'vendor_return', id: r.id }" v-model:tab="tab" :title="isNew ? 'New vendor return' : r.number" tone="sage" :tabs="tabs" :creating="isNew" :processing="form.processing" @save="save" @discard="discard">
+        <RecordSheet :actions="actions" :history="isNew ? null : { type: 'vendor_return', id: r.id }" v-model:tab="tab" :title="isNew ? 'New vendor return' : r.number" tone="sage" :tabs="tabs" :creating="isNew" :processing="form.processing" @save="save" @discard="discard">
             <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/purchasing/returns" class="underline">Returns</Link> / {{ isNew ? 'New' : r.number }}</p></template>
             <template v-if="!isNew" #lines>
                 <RecordLine :icon="Store"><Link :href="`/contacts/${r.vendor_id}`" class="underline">{{ r.vendor }}</Link></RecordLine>
@@ -58,11 +62,8 @@ const reject = () => { if (note.value) { act('reject', { note: note.value }); re
                 <RecordLine :icon="Wallet">{{ money(r.amount) }}<template v-if="r.debit_memo"> · debit memo {{ r.debit_memo }}</template></RecordLine>
             </template>
             <template v-if="!isNew" #status>
-                <StatusPill :status="r.status === 'pending' ? 'closed' : r.status === 'approved' ? 'active' : 'locked'" /><span class="text-sm text-muted-foreground" data-testid="return-status">{{ label(r.status) }}</span>
-                <div v-if="r.status === 'pending' && can('purchasing.returns.approve')" class="flex gap-2">
-                    <Button size="sm" data-testid="approve-return" @click="act('approve')">Approve</Button>
-                    <Button size="sm" variant="outline" data-testid="reject-return" @click="rejecting = true">Reject</Button>
-                </div>
+                <StatusPill :status="r.status" data-testid="return-status" />
+                <Button v-if="r.status === 'pending' && can('purchasing.returns.approve')" size="sm" data-testid="approve-return" @click="act('approve')">Approve</Button>
             </template>
 
             <template v-if="isNew">

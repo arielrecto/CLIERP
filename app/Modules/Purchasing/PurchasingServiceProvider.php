@@ -6,10 +6,13 @@ use App\Models\User;
 use App\Modules\Foundation\Contracts\IncomingGoods;
 use App\Modules\Foundation\Models\Company;
 use App\Modules\Foundation\Services\Attachables;
+use App\Modules\Foundation\Services\Deletions;
 use App\Modules\Foundation\Services\ModuleRegistry;
+use App\Modules\Foundation\Services\Reopenings;
 use App\Modules\Foundation\Support\ModuleDefinition;
 use App\Modules\Foundation\Support\TaxableLedger;
 use App\Modules\Purchasing\Models\Agreement;
+use App\Modules\Purchasing\Models\GoodsReceipt;
 use App\Modules\Purchasing\Models\PurchaseInvoice;
 use App\Modules\Purchasing\Models\PurchaseOrder;
 use App\Modules\Purchasing\Models\Requisition;
@@ -19,7 +22,11 @@ use App\Modules\Purchasing\Services\ApprovalPolicy;
 use App\Modules\Purchasing\Services\DashboardWidgets;
 use App\Modules\Purchasing\Services\DefaultApprovalRules;
 use App\Modules\Purchasing\Services\ExpectedReceipts;
+use App\Modules\Purchasing\Services\OrderService;
 use App\Modules\Purchasing\Services\PurchaseTaxEntries;
+use App\Modules\Purchasing\Services\RequisitionService;
+use App\Modules\Purchasing\Services\RfqService;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -43,6 +50,43 @@ class PurchasingServiceProvider extends ServiceProvider
         $types->register('purchase_invoice', PurchaseInvoice::class, 'purchasing.invoices.view', 'purchasing.invoices.create');
         $types->register('vendor_return', VendorReturn::class, 'purchasing.returns.view', 'purchasing.returns.create');
         $types->register('purchase_agreement', Agreement::class, 'purchasing.agreements.view', 'purchasing.agreements.manage');
+        $deletions = $this->app->make(Deletions::class);
+        $deletions->allow('requisition', '/purchasing/requisitions', fn (Model $r) => $r instanceof Requisition && $r->status === Requisition::DRAFT ? null : 'Only a draft requisition can be deleted.');
+        $deletions->allow('rfq', '/purchasing/rfqs', fn (Model $r) => $r instanceof Rfq ? $this->app->make(RfqService::class)->deleteBlocker($r) : null);
+        $deletions->allow('purchase_order', '/purchasing/orders', fn (Model $o) => $o instanceof PurchaseOrder ? $this->app->make(OrderService::class)->deleteBlocker($o) : null);
+        $deletions->allow('purchase_agreement', '/purchasing/agreements');
+        $deletions->never('purchase_invoice', 'A bill stays on the books. Correct it while it is on hold, or settle it with a payment or vendor return.');
+        $deletions->never('vendor_return', 'A vendor return stays on file. Reject it while it is pending.');
+        $deletions->usedBy('warehouse', fn (int $id) => GoodsReceipt::query()->where('warehouse_id', $id)->exists() || VendorReturn::query()->where('warehouse_id', $id)->exists() ? 'Goods were received into or returned from this warehouse.' : null);
+
+        $reopen = $this->app->make(Reopenings::class);
+        $orders = fn () => $this->app->make(OrderService::class);
+        $reopen->register('purchase_order', 'Reset to draft',
+            fn (Model $o) => $o instanceof PurchaseOrder && $o->status !== PurchaseOrder::DRAFT,
+            fn (Model $o) => $o instanceof PurchaseOrder ? $orders()->reopenBlocker($o) : null,
+            function (Model $o) use ($orders) {
+                if ($o instanceof PurchaseOrder) {
+                    $orders()->reopen($o);
+                }
+            });
+        $requisitions = fn () => $this->app->make(RequisitionService::class);
+        $reopen->register('requisition', 'Reset to draft',
+            fn (Model $r) => $r instanceof Requisition && $r->status !== Requisition::DRAFT,
+            fn (Model $r) => $r instanceof Requisition ? $requisitions()->reopenBlocker($r) : null,
+            function (Model $r) use ($requisitions) {
+                if ($r instanceof Requisition) {
+                    $requisitions()->reopen($r);
+                }
+            });
+        $rfqs = fn () => $this->app->make(RfqService::class);
+        $reopen->register('rfq', 'Reopen',
+            fn (Model $r) => $r instanceof Rfq && $r->status !== Rfq::OPEN,
+            fn (Model $r) => $r instanceof Rfq ? $rfqs()->reopenBlocker($r) : null,
+            function (Model $r) use ($rfqs) {
+                if ($r instanceof Rfq) {
+                    $rfqs()->reopen($r);
+                }
+            });
         $this->loadMigrationsFrom(__DIR__.'/Database/migrations');
         $this->loadRoutesFrom(__DIR__.'/routes/web.php');
 

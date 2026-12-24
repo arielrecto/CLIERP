@@ -13,6 +13,7 @@ use App\Modules\Foundation\Services\ActivityLogger;
 use App\Modules\Foundation\Services\DocumentNumberGenerator;
 use App\Modules\Foundation\Support\LineSummary;
 use App\Modules\Sales\Models\CustomerProfile;
+use App\Modules\Sales\Models\SalesInvoice;
 use App\Modules\Sales\Models\SalesOrder;
 use App\Modules\Sales\Models\SalesOrderLine;
 use Carbon\CarbonImmutable;
@@ -137,6 +138,34 @@ class OrderService
             throw new SalesException('A delivery is still open for this order. Cancel it in Logistics first.');
         }
         $order->update(['status' => SalesOrder::CANCELLED]);
+    }
+
+    /** Why the order cannot be deleted, or null when it can: one made from a quotation is cancelled instead, so the quotation stays explained. */
+    public function deleteBlocker(SalesOrder $order): ?string
+    {
+        if ($order->status !== SalesOrder::DRAFT) {
+            return 'Only a draft order can be deleted. Cancel it instead.';
+        }
+
+        return $order->quotation_id ? "{$order->number} came from a quotation. Cancel it instead." : null;
+    }
+
+    /** Why an approved or cancelled order cannot go back to draft, or null when it can. */
+    public function reopenBlocker(Company $company, SalesOrder $order): ?string
+    {
+        if ($order->lines->contains(fn (SalesOrderLine $l) => bccomp(SalesMath::decimal($l->delivered_quantity), '0', 4) > 0)) {
+            return 'Goods were delivered on this order.';
+        }
+        if (SalesInvoice::query()->where('sales_order_id', $order->id)->exists()) {
+            return 'An invoice was made from this order.';
+        }
+
+        return $this->deliveries->open($company, self::SOURCE, $order->id) !== [] ? 'A delivery is still open for this order. Cancel it in Logistics first.' : null;
+    }
+
+    public function reopen(SalesOrder $order): void
+    {
+        $order->update(['status' => SalesOrder::DRAFT, 'approved_by' => null, 'approved_at' => null]);
     }
 
     /**

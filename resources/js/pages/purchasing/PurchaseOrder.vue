@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { CalendarDays, Store, Wallet } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import FormField from '@/components/foundation/FormField.vue';
+import type { RecordAction } from '@/components/foundation/record/actions';
 import RecordLines, { type DocLine } from '@/components/foundation/record/RecordLines.vue';
 import RecordField from '@/components/foundation/record/RecordField.vue';
 import RecordLine from '@/components/foundation/record/RecordLine.vue';
@@ -15,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { usePermissions } from '@/composables/usePermissions';
+import { useRecordForm } from '@/composables/useRecordForm';
 import { formatMoney, label } from '@/lib/format';
 
 type Line = { product_id: number; sku: string; name: string; unit: string | null; quantity: string; unit_price: string; tax_rate: string; amount: string; accepted: string; invoiced: string };
@@ -38,7 +40,6 @@ const { can } = usePermissions();
 const o = computed(() => props.order ?? BLANK);
 const money = (v: string | number) => formatMoney(Number(v));
 const num = (v: string) => Number(v).toLocaleString('en-PH', { maximumFractionDigits: 4 });
-const tone = (s: string) => ({ for_approval: 'closed', draft: 'inactive', approved: 'active', partially_received: 'closed', received: 'active', rejected: 'locked', cancelled: 'locked' })[s] ?? 'inactive';
 // Only a draft can still change; once submitted the order stands as approved.
 const canEdit = computed(() => (isNew.value || o.value.status === 'draft') && can('purchasing.orders.create'));
 const tabs = computed(() => isNew.value ? [] : [{ key: 'details', label: 'Details' }, { key: 'lines', label: 'Items' }, { key: 'documents', label: 'Receipts & bills' }]);
@@ -50,7 +51,7 @@ const fields = () => ({
     expected_date: o.value.expected ?? '', payment_term_id: o.value.payment_term_id ? String(o.value.payment_term_id) : '', notes: o.value.notes ?? '',
     lines: (isNew.value ? [{ product_id: '', quantity: '', unit_price: '', tax_rate: '12' }] : o.value.lines.map((l) => ({ product_id: String(l.product_id), quantity: String(Number(l.quantity)), unit_price: String(Number(l.unit_price)), tax_rate: String(Number(l.tax_rate)) }))) as DocLine[],
 });
-const form = useForm(fields());
+const form = useRecordForm(() => o.value.id, fields);
 const lineErrors = computed(() => Object.entries(form.errors).filter(([k]) => k.startsWith('lines')).map(([, m]) => m).join(' '));
 const draftTotals = computed(() => {
     let sub = 0, tax = 0;
@@ -71,6 +72,10 @@ const save = () => isNew.value
     : form.put(`/purchasing/orders/${o.value.id}`, { preserveScroll: true, onSuccess: () => form.defaults(fields()).reset() });
 const discard = () => { if (isNew.value) { router.visit('/purchasing/orders'); return; } form.reset(); form.clearErrors(); };
 const act = (action: string, data: Record<string, string> = {}) => router.post(`/purchasing/orders/${o.value.id}/${action}`, data, { preserveScroll: true });
+const actions = computed<RecordAction[]>(() => [
+    { label: 'Reject', testid: 'reject-order', when: o.value.can_decide, run: () => (rejecting.value = true) },
+    { label: 'Cancel order', testid: 'cancel-order', when: ['draft', 'for_approval', 'approved'].includes(o.value.status) && can('purchasing.orders.cancel'), confirm: `${o.value.number} stays on file as cancelled.`, run: () => act('cancel') },
+]);
 
 const rejecting = ref(false);
 const note = ref('');
@@ -80,7 +85,7 @@ function reject() { if (note.value) { act('reject', { note: note.value }); rejec
 <template>
     <Head :title="isNew ? 'New purchase order' : o.number" />
     <div class="p-4 md:p-6">
-        <RecordSheet :history="isNew ? null : { type: 'purchase_order', id: o.id }" v-model:tab="tab" :title="isNew ? 'New purchase order' : o.number" :initials="isNew ? '+' : o.vendor.slice(0, 2)" tone="sage" :tabs="tabs" :creating="isNew" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
+        <RecordSheet :actions="actions" :history="isNew ? null : { type: 'purchase_order', id: o.id }" v-model:tab="tab" :title="isNew ? 'New purchase order' : o.number" :initials="isNew ? '+' : o.vendor.slice(0, 2)" tone="sage" :tabs="tabs" :creating="isNew" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
             <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/purchasing/orders" class="underline">Purchase orders</Link> / {{ isNew ? 'New' : o.number }}</p></template>
             <template v-if="!isNew" #lines>
                 <RecordLine :icon="Store"><Link :href="`/contacts/${o.vendor_id}`" class="underline">{{ o.vendor }}</Link></RecordLine>
@@ -89,14 +94,12 @@ function reject() { if (note.value) { act('reject', { note: note.value }); rejec
             </template>
             <template v-if="!isNew" #trail><RecordTrail :steps="o.trail" current="order" /></template>
             <template v-if="!isNew" #status>
-                <StatusPill :status="tone(o.status)" /><span class="text-sm text-muted-foreground" data-testid="po-status">{{ label(o.status) }}</span>
+                <StatusPill :status="o.status" data-testid="po-status" />
                 <div class="flex flex-wrap justify-end gap-2">
                     <Button v-if="o.status === 'draft' && can('purchasing.orders.create')" size="sm" variant="outline" data-testid="submit-order" @click="act('submit')">Submit</Button>
                     <Button v-if="['approved', 'partially_received', 'received'].includes(o.status) && o.lines.some((l) => Number(l.invoiced) < Number(l.quantity)) && can('purchasing.invoices.create')" size="sm" variant="outline" as-child><Link :href="`/purchasing/invoices/create?order=${o.id}`" data-testid="record-bill">Record bill</Link></Button>
                     <Button v-if="['partially_received', 'received'].includes(o.status) && can('purchasing.returns.create')" size="sm" variant="ghost" as-child><Link :href="`/purchasing/returns/create?order=${o.id}`" data-testid="return-goods">Return goods</Link></Button>
                     <Button v-if="o.can_decide" size="sm" data-testid="approve-order" @click="act('approve')">Approve</Button>
-                    <Button v-if="o.can_decide" size="sm" variant="outline" data-testid="reject-order" @click="rejecting = true">Reject</Button>
-                    <Button v-if="['draft', 'for_approval', 'approved'].includes(o.status) && can('purchasing.orders.cancel')" size="sm" variant="ghost" data-testid="cancel-order" @click="act('cancel')">Cancel</Button>
                 </div>
             </template>
 

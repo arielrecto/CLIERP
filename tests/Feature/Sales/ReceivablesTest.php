@@ -52,6 +52,25 @@ class ReceivablesTest extends TestCase
         return bcsub((string) $l->sum('debit'), (string) $l->sum('credit'), 2);
     }
 
+    public function test_a_draft_invoice_edits_its_lines_within_what_was_delivered(): void
+    {
+        [, $admin, $order] = $this->deliveredOrder([], '10');
+        $this->actingAs($admin)->post('/sales/invoices', ['sales_order_id' => $order->id, 'invoice_date' => '2026-03-12'])->assertSessionHasNoErrors();
+        $invoice = SalesInvoice::withoutGlobalScopes()->latest('id')->firstOrFail();
+        $line = $order->lines()->firstOrFail();
+        $this->get("/sales/invoices/{$invoice->id}")->assertInertia(fn (AssertableInertia $p) => $p->where('orderLines.0.open', '10.0000')->where('invoice.lines.0.order_line_id', $line->id));
+
+        $this->put("/sales/invoices/{$invoice->id}", ['invoice_date' => '2026-03-13', 'due_date' => '2026-04-13', 'lines' => [['order_line_id' => $line->id, 'quantity' => 4, 'unit_price' => 950]]])->assertSessionHasNoErrors();
+        $invoice->refresh();
+        $this->assertSame(['2026-03-13', '3800.00', '4.0000'], [$invoice->invoice_date->toDateString(), (string) $invoice->subtotal, (string) $line->fresh()->invoiced_quantity]);
+        // Never more than was delivered.
+        $this->put("/sales/invoices/{$invoice->id}", ['due_date' => '2026-04-13', 'lines' => [['order_line_id' => $line->id, 'quantity' => 11]]])->assertSessionHasErrors('lines');
+        $this->assertSame('4.0000', (string) $line->fresh()->invoiced_quantity);
+
+        $this->post("/sales/invoices/{$invoice->id}/post")->assertSessionHasNoErrors();
+        $this->put("/sales/invoices/{$invoice->id}", ['due_date' => '2026-04-13', 'lines' => [['order_line_id' => $line->id, 'quantity' => 1]]])->assertSessionHasErrors('lines');
+    }
+
     public function test_the_new_invoice_sheet_offers_only_goods_delivered_and_not_yet_invoiced(): void
     {
         [, $admin, $order] = $this->deliveredOrder([], '10', false);
@@ -150,7 +169,7 @@ class ReceivablesTest extends TestCase
         $this->actingAs($admin)->post('/sales/invoices', ['sales_order_id' => $order->id, 'invoice_date' => '2026-03-12'])->assertSessionHasErrors('sales_order_id');
 
         $this->actingAs($admin)->delete("/sales/invoices/{$invoice->id}")->assertSessionHasNoErrors();
-        $this->assertSame(0, SalesInvoice::withoutGlobalScopes()->count());
+        $this->assertSame([0, 1], [SalesInvoice::withoutGlobalScopes()->whereNull('deleted_at')->count(), SalesInvoice::withoutGlobalScopes()->count()]); // archived, not erased
         $this->actingAs($admin)->post('/sales/invoices', ['sales_order_id' => $order->id, 'invoice_date' => '2026-03-12'])->assertSessionHasNoErrors(); // back to invoiceable
     }
 

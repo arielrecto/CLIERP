@@ -43,7 +43,7 @@ class RfqController extends Controller
                     'lines' => $r->lines->map(fn ($l) => ['id' => $l->id, 'name' => $l->product?->name, 'quantity' => (string) $l->quantity]),
                     'quotations' => $r->quotations->map(fn (VendorQuotation $q) => [
                         'id' => $q->id, 'vendor' => $q->vendor?->name, 'status' => $q->status,
-                        'total' => $q->status === VendorQuotation::INVITED ? null : $this->service->total($r, $q), 'lowest' => $lowest === $q->id,
+                        'total' => $q->hasQuoted() ? $this->service->total($r, $q) : null, 'lowest' => $lowest === $q->id,
                     ]),
                 ];
             }),
@@ -70,7 +70,7 @@ class RfqController extends Controller
         $rfq->load(['lines.product.purchaseUnit:id,abbreviation', 'lines.product.baseUnit:id,abbreviation', 'quotations.vendor:id,name', 'quotations.lines']);
         $lowest = $this->service->lowestId($rfq);
         // Items are priced from the approved quotation, else the lowest, else the only one received.
-        $received = $rfq->quotations->where('status', '!=', VendorQuotation::INVITED);
+        $received = $rfq->quotations->filter(fn (VendorQuotation $q) => $q->hasQuoted());
         $priced = $rfq->quotations->firstWhere('status', VendorQuotation::AWARDED)
             ?? ($lowest !== null ? $rfq->quotations->firstWhere('id', $lowest) : null)
             ?? ($received->count() === 1 ? $received->first() : null);
@@ -94,7 +94,7 @@ class RfqController extends Controller
             }
             $quotes[] = [
                 'id' => $q->id, 'vendor' => $q->vendor?->name, 'vendor_id' => $q->vendor_id, 'status' => $q->status, 'lead_time_days' => $q->lead_time_days, 'tax_rate' => (string) $q->tax_rate,
-                'payment_term_id' => $q->payment_term_id, 'notes' => $q->notes, 'total' => $q->status === VendorQuotation::INVITED ? null : $this->service->total($rfq, $q),
+                'payment_term_id' => $q->payment_term_id, 'notes' => $q->notes, 'total' => $q->hasQuoted() ? $this->service->total($rfq, $q) : null,
                 'lowest' => $lowest === $q->id, 'prices' => $prices,
             ];
         }

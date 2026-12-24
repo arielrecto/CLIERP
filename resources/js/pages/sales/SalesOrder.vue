@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { CalendarDays, UserRound, Wallet } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import RecordField from '@/components/foundation/record/RecordField.vue';
@@ -7,11 +7,13 @@ import RecordLine from '@/components/foundation/record/RecordLine.vue';
 import RecordSection from '@/components/foundation/record/RecordSection.vue';
 import RecordTotals from '@/components/foundation/record/RecordTotals.vue';
 import RecordTrail, { type TrailStep } from '@/components/foundation/record/RecordTrail.vue';
+import type { RecordAction } from '@/components/foundation/record/actions';
 import RecordSheet from '@/components/foundation/record/RecordSheet.vue';
 import StatusPill from '@/components/foundation/StatusPill.vue';
 import { Button } from '@/components/ui/button';
 import LineEditor from '@/components/sales/LineEditor.vue';
 import { usePermissions } from '@/composables/usePermissions';
+import { useRecordForm } from '@/composables/useRecordForm';
 import { formatMoney, label } from '@/lib/format';
 
 type Line = { product_id: number; sku: string | null; name: string | null; unit: string | null; quantity: string; free: string; price: string; amount: string; rule: string | null; delivered: string };
@@ -46,7 +48,7 @@ const fields = () => ({
     lines: isNew.value ? [{ product_id: '', quantity: '', unit_price: '' }] : o.value.lines.map((l) => ({ product_id: String(l.product_id), quantity: String(Number(l.quantity)), unit_price: l.rule ? '' : String(Number(l.price)) })),
 });
 // One form holds the header and the item lines, new or saved, so any change brings up Save.
-const form = useForm(fields());
+const form = useRecordForm(() => o.value.id, fields);
 const subtotal = ref(0);
 const lineErrors = computed(() => Object.entries(form.errors).filter(([k]) => k.startsWith('lines')).map(([, m]) => m).join(' '));
 form.transform((d) => ({
@@ -58,12 +60,15 @@ const save = () => isNew.value
     : form.put(`/sales/orders/${o.value.id}`, { preserveScroll: true, onSuccess: () => form.defaults(fields()).reset() });
 const discard = () => { if (isNew.value) { router.visit('/sales/orders'); return; } form.reset(); form.clearErrors(); };
 const act = (a: string) => router.post(`/sales/orders/${o.value.id}/${a}`, {}, { preserveScroll: true });
+const actions = computed<RecordAction[]>(() => [
+    { label: 'Cancel order', testid: 'cancel-order', when: ['draft', 'approved'].includes(o.value.status) && can('sales.orders.create'), confirm: `${o.value.number} stays on file as cancelled.`, run: () => act('cancel') },
+]);
 </script>
 
 <template>
     <Head :title="isNew ? 'New sales order' : o.number" />
     <div class="p-4 md:p-6">
-        <RecordSheet :history="isNew ? null : { type: 'sales_order', id: o.id }" v-model:tab="tab" :title="isNew ? 'New sales order' : o.number" tone="pink" :tabs="tabs" :creating="isNew" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
+        <RecordSheet :actions="actions" :history="isNew ? null : { type: 'sales_order', id: o.id }" v-model:tab="tab" :title="isNew ? 'New sales order' : o.number" tone="pink" :tabs="tabs" :creating="isNew" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
             <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/sales/orders" class="underline">Sales orders</Link> / {{ isNew ? 'New' : o.number }}</p></template>
             <template v-if="!isNew" #lines>
                 <RecordLine :icon="UserRound"><Link :href="`/contacts/${o.customer_id}`" class="underline">{{ o.customer }}</Link></RecordLine>
@@ -78,7 +83,6 @@ const act = (a: string) => router.post(`/sales/orders/${o.value.id}/${a}`, {}, {
                     <Button v-if="o.status === 'draft' && can('sales.orders.approve')" size="sm" data-testid="approve-order" @click="act('approve')">Approve</Button>
                     <Button v-if="canDeliver && viaLogistics" size="sm" data-testid="send-order" @click="act('send')">Send to Logistics</Button>
                     <Button v-if="canDeliver && !viaLogistics" size="sm" data-testid="deliver-order" @click="act('deliver')">Deliver now</Button>
-                    <Button v-if="['draft', 'approved'].includes(o.status) && can('sales.orders.create')" size="sm" variant="ghost" data-testid="cancel-order" @click="act('cancel')">Cancel</Button>
                 </div>
             </template>
 

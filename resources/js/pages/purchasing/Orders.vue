@@ -28,7 +28,6 @@ const q = ref(props.filters.q);
 const status = ref(props.filters.status ?? '');
 const run = () => router.get('/purchasing/orders', { q: q.value || undefined, status: status.value || undefined }, { preserveState: true, replace: true });
 const act = (o: Order, action: string, data: Record<string, string> = {}) => router.post(`/purchasing/orders/${o.id}/${action}`, data, { preserveScroll: true });
-const tone = (s: string) => ({ for_approval: 'closed', draft: 'inactive', approved: 'active', partially_received: 'closed', received: 'active', rejected: 'locked', cancelled: 'locked' })[s] ?? 'inactive';
 
 const rejecting = ref<Order | null>(null);
 const note = ref('');
@@ -55,7 +54,7 @@ function reject() { if (rejecting.value && note.value) { act(rejecting.value, 'r
                         <tr class="border-b" :data-testid="`po-${o.number}`">
                             <td class="p-3 font-mono"><Link :href="`/purchasing/orders/${o.id}`" class="hover:underline" data-testid="po-link">{{ o.number }}</Link> <button type="button" class="text-xs text-muted-foreground hover:underline" :aria-expanded="expanded.has(o.id)" @click="toggle(o.id)">items</button></td>
                             <td class="p-3">{{ o.vendor }}</td><td class="p-3">{{ o.date }}</td><td class="p-3 text-right tabular-nums">{{ money(o.total) }}</td><td class="p-3">{{ o.approver }}</td>
-                            <td class="p-3"><StatusPill :status="tone(o.status)" /><span class="ml-1 text-xs text-muted-foreground" :data-testid="`po-status-${o.number}`">{{ label(o.status) }}</span></td>
+                            <td class="p-3"><StatusPill :status="o.status" :data-testid="`po-status-${o.number}`" /></td>
                             <td class="p-3"><div class="flex flex-wrap justify-end gap-2">
                                 <Button v-if="o.status === 'draft' && can('purchasing.orders.create')" size="sm" variant="outline" :data-testid="`submit-${o.number}`" @click="act(o, 'submit')">Submit</Button>
                                 <Button v-if="o.can_decide" size="sm" :data-testid="`approve-${o.number}`" @click="act(o, 'approve')">Approve</Button>

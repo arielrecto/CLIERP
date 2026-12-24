@@ -122,7 +122,8 @@ class RfqService
                 'lines' => $rfq->lines->map(fn ($l) => ['product_id' => $l->product_id, 'quantity' => (string) $l->quantity, 'unit_price' => (string) $price[$l->id]->unit_price, 'tax_rate' => (string) $quotation->tax_rate])->all(),
             ]);
             $quotation->update(['status' => VendorQuotation::AWARDED]);
-            $rfq->quotations()->whereKeyNot($quotation->id)->update(['status' => VendorQuotation::DECLINED]);
+            // Only vendors who answered are declined; one who never quoted stays as invited, so it never counts as a quote.
+            $rfq->quotations()->whereKeyNot($quotation->id)->where('status', VendorQuotation::RECEIVED)->update(['status' => VendorQuotation::DECLINED]);
             $rfq->update(['status' => Rfq::AWARDED, 'purchase_order_id' => $po->id]);
             if ($rfq->requisition_id) {
                 Requisition::withoutGlobalScopes()->whereKey($rfq->requisition_id)->where('status', Requisition::APPROVED)->update(['status' => Requisition::CONVERTED]);
@@ -245,6 +246,42 @@ class RfqService
         $this->log->log('rfq.closed', "Closed {$rfq->number} without an award", $rfq, userId: $user->id);
     }
 
+    /** Why the RFQ cannot be deleted, or null when it can: only an open RFQ no vendor has answered yet can go. */
+    public function deleteBlocker(Rfq $rfq): ?string
+    {
+        if ($rfq->status !== Rfq::OPEN) {
+            return 'Only an open RFQ can be deleted.';
+        }
+        if ($rfq->quotations()->where('status', '!=', VendorQuotation::INVITED)->exists()) {
+            return "A vendor has already quoted on {$rfq->number}. Close it instead.";
+        }
+
+        return null;
+    }
+
+    /** Why a closed or awarded RFQ cannot take quotations again, or null when it can. */
+    public function reopenBlocker(Rfq $rfq): ?string
+    {
+        $po = $rfq->purchase_order_id ? PurchaseOrder::query()->find($rfq->purchase_order_id) : null;
+        if ($po !== null && $po->status !== PurchaseOrder::CANCELLED) {
+            return "It became {$po->number}. Cancel or delete that order first.";
+        }
+
+        return null;
+    }
+
+    /** Open again: quotes given count again, the award is undone and its requisition is back to approved. */
+    public function reopen(Rfq $rfq): void
+    {
+        foreach ($rfq->quotations()->with('lines')->get() as $q) {
+            $q->update(['status' => $q->lines->isNotEmpty() ? VendorQuotation::RECEIVED : VendorQuotation::INVITED]);
+        }
+        $rfq->update(['status' => Rfq::OPEN, 'purchase_order_id' => null]);
+        if ($rfq->requisition_id && ! PurchaseOrder::query()->where('requisition_id', $rfq->requisition_id)->where('status', '!=', PurchaseOrder::CANCELLED)->exists()) {
+            Requisition::query()->whereKey($rfq->requisition_id)->where('status', Requisition::CONVERTED)->update(['status' => Requisition::APPROVED]);
+        }
+    }
+
     /**
      * What a vendor would charge for the whole RFQ, before VAT.
      *
@@ -267,7 +304,7 @@ class RfqService
     /** The cheapest of the quotations received so far, once there are at least two to compare. */
     public function lowestId(Rfq $rfq): ?int
     {
-        $received = $rfq->quotations->where('status', '!=', VendorQuotation::INVITED);
+        $received = $rfq->quotations->filter(fn (VendorQuotation $q) => $q->hasQuoted());
         if ($received->count() < 2) {
             return null;
         }

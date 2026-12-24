@@ -8,7 +8,10 @@ use App\Modules\Foundation\Models\Company;
 use App\Modules\Foundation\Services\ActivityLogger;
 use App\Modules\Foundation\Services\DocumentNumberGenerator;
 use App\Modules\Foundation\Support\LineSummary;
+use App\Modules\Purchasing\Models\GoodsReceipt;
+use App\Modules\Purchasing\Models\PurchaseInvoice;
 use App\Modules\Purchasing\Models\PurchaseOrder;
+use App\Modules\Purchasing\Models\Rfq;
 use Illuminate\Support\Facades\DB;
 
 class OrderService
@@ -117,6 +120,35 @@ class OrderService
         $this->expect($po, [PurchaseOrder::DRAFT, PurchaseOrder::FOR_APPROVAL, PurchaseOrder::APPROVED], 'cancelled');
         $po->update(['status' => PurchaseOrder::CANCELLED]);
         $this->log->log('purchase_order.cancelled', "Cancelled {$po->number}", $po, userId: $user->id);
+    }
+
+    /** Why the order cannot be deleted, or null when it can. */
+    public function deleteBlocker(PurchaseOrder $po): ?string
+    {
+        if ($po->status !== PurchaseOrder::DRAFT) {
+            return 'Only a draft order can be deleted. Cancel it instead.';
+        }
+        if ($po->requisition_id || Rfq::query()->where('purchase_order_id', $po->id)->exists()) {
+            return "{$po->number} came from a requisition or RFQ. Cancel it instead.";
+        }
+
+        return null;
+    }
+
+    /** Why a submitted, decided or cancelled order cannot go back to draft, or null when it can. */
+    public function reopenBlocker(PurchaseOrder $po): ?string
+    {
+        if (GoodsReceipt::query()->where('purchase_order_id', $po->id)->exists()) {
+            return 'Goods were received on this order. Use a vendor return instead.';
+        }
+
+        return PurchaseInvoice::query()->where('purchase_order_id', $po->id)->exists() ? 'A bill was recorded on this order.' : null;
+    }
+
+    /** Back to draft, so it can change and go through approval again; the earlier decision stays in the history. */
+    public function reopen(PurchaseOrder $po): void
+    {
+        $po->update(['status' => PurchaseOrder::DRAFT, 'decided_by' => null, 'decided_at' => null, 'decision_note' => null]);
     }
 
     /** @param  list<string>  $allowed */

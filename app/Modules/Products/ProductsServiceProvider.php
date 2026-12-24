@@ -4,6 +4,7 @@ namespace App\Modules\Products;
 
 use App\Modules\Foundation\Models\Company;
 use App\Modules\Foundation\Services\Attachables;
+use App\Modules\Foundation\Services\Deletions;
 use App\Modules\Foundation\Services\ModuleRegistry;
 use App\Modules\Foundation\Support\ModuleDefinition;
 use App\Modules\Products\Models\Product;
@@ -17,6 +18,7 @@ class ProductsServiceProvider extends ServiceProvider
     {
         $this->loadMigrationsFrom(__DIR__.'/Database/migrations');
         $this->app->make(Attachables::class)->register('product', Product::class, 'products.products.view', 'products.products.configure');
+        $this->app->make(Deletions::class)->allow('product', '/products');
         $this->loadRoutesFrom(__DIR__.'/routes/web.php');
 
         $this->app->make(ModuleRegistry::class)->register(new ModuleDefinition(

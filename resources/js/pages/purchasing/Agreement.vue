@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { CalendarDays, FileSignature, Plus, Store } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import FormField from '@/components/foundation/FormField.vue';
@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { usePermissions } from '@/composables/usePermissions';
+import { useRecordForm } from '@/composables/useRecordForm';
 import { formatMoney } from '@/lib/format';
 
 type Agreement = { id: number; number: string; vendor: string | null; vendor_id: number; item: string; type: string; base_price: string | null; valid_from: string; valid_to: string; state: string; notes: string | null; summary: string };
@@ -31,7 +32,7 @@ const fields = () => ({
     vendor_id: '', product_id: '', type: 'volume', base_price: '', valid_from: a.value.valid_from, valid_to: a.value.valid_to, notes: a.value.notes ?? '',
     rule: { min: '', pct: '', price: '', buy: '', get: '', days: '', threshold: '' } as Record<string, string>,
 });
-const form = useForm(fields());
+const form = useRecordForm(() => a.value.id, fields);
 const tiers = ref<{ min: string; price: string }[]>([{ min: '', price: '' }]);
 const needsItem = computed(() => form.type !== 'rebate');
 const ruleError = computed(() => form.errors.type ?? form.errors.rule);

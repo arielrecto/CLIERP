@@ -8,6 +8,8 @@ use App\Modules\Foundation\Concerns\HasFiles;
 use App\Modules\Products\Services\UnitConverter;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
@@ -28,10 +30,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property numeric-string $sales_factor
  * @property numeric-string $list_price
  * @property bool $is_active
+ * @property Carbon|null $deleted_at
  */
 class Product extends Model
 {
-    use Audited, BelongsToCompany, HasFiles;
+    use Audited, BelongsToCompany, HasFiles, SoftDeletes;
 
     public const TYPES = ['goods', 'service', 'consumable', 'raw_material', 'packaging', 'internal_use'];
 

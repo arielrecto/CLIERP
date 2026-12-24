@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { CalendarDays, UserRound, Wallet } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import FormField from '@/components/foundation/FormField.vue';
@@ -9,12 +9,14 @@ import RecordLine from '@/components/foundation/record/RecordLine.vue';
 import RecordSection from '@/components/foundation/record/RecordSection.vue';
 import RecordTotals from '@/components/foundation/record/RecordTotals.vue';
 import RecordTrail, { type TrailStep } from '@/components/foundation/record/RecordTrail.vue';
+import type { RecordAction } from '@/components/foundation/record/actions';
 import RecordSheet from '@/components/foundation/record/RecordSheet.vue';
 import StatusPill from '@/components/foundation/StatusPill.vue';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import LineEditor from '@/components/sales/LineEditor.vue';
 import { usePermissions } from '@/composables/usePermissions';
+import { useRecordForm } from '@/composables/useRecordForm';
 import { formatMoney } from '@/lib/format';
 
 type Line = { product_id: number; sku: string | null; name: string | null; unit: string | null; quantity: string; free: string; price: string; amount: string; rule: string | null };
@@ -43,7 +45,7 @@ const fields = () => ({
     contact_id: isNew.value ? '' : String(q.value.customer_id), quote_date: isNew.value ? (props.today ?? '') : q.value.date,
     lines: isNew.value ? [{ product_id: '', quantity: '', unit_price: '' }] : q.value.lines.map((l) => ({ product_id: String(l.product_id), quantity: String(Number(l.quantity)), unit_price: l.rule ? '' : String(Number(l.price)) })),
 });
-const form = useForm(fields());
+const form = useRecordForm(() => q.value.id, fields);
 const subtotal = ref(0);
 const lineErrors = computed(() => Object.entries(form.errors).filter(([k]) => k.startsWith('lines')).map(([, m]) => m).join(' '));
 form.transform((d) => canEdit.value
@@ -54,6 +56,9 @@ const save = () => isNew.value
     : form.put(`/sales/quotations/${q.value.id}`, { preserveScroll: true, onSuccess: () => form.defaults(fields()).reset() });
 const discard = () => { if (isNew.value) { router.visit('/sales/quotations'); return; } form.reset(); form.clearErrors(); };
 const act = (a: string) => router.post(`/sales/quotations/${q.value.id}/${a}`, {}, { preserveScroll: true });
+const actions = computed<RecordAction[]>(() => [
+    { label: 'Customer declined', testid: 'decline-quotation', when: ['draft', 'sent'].includes(q.value.status) && can('sales.quotations.manage'), run: () => act('decline') },
+]);
 
 const converting = ref(false);
 const warehouse = ref(String(props.warehouses.find((w) => w.is_default)?.id ?? ''));
@@ -63,7 +68,7 @@ const convert = () => router.post(`/sales/quotations/${q.value.id}/convert`, { w
 <template>
     <Head :title="isNew ? 'New quotation' : q.number" />
     <div class="p-4 md:p-6">
-        <RecordSheet :history="isNew ? null : { type: 'quotation', id: q.id }" v-model:tab="tab" :title="isNew ? 'New quotation' : q.number" tone="pink" :tabs="tabs" :creating="isNew" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
+        <RecordSheet :actions="actions" :history="isNew ? null : { type: 'quotation', id: q.id }" v-model:tab="tab" :title="isNew ? 'New quotation' : q.number" tone="pink" :tabs="tabs" :creating="isNew" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
             <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/sales/quotations" class="underline">Quotations</Link> / {{ isNew ? 'New' : q.number }}</p></template>
             <template v-if="!isNew" #lines>
                 <RecordLine :icon="UserRound"><Link :href="`/contacts/${q.customer_id}`" class="underline">{{ q.customer }}</Link></RecordLine>
@@ -77,7 +82,6 @@ const convert = () => router.post(`/sales/quotations/${q.value.id}/convert`, { w
                     <Button v-if="q.status === 'draft'" size="sm" data-testid="send-quotation" @click="act('send')">Mark as sent</Button>
                     <Button v-if="q.status === 'sent'" size="sm" data-testid="accept-quotation" @click="act('accept')">Customer accepted</Button>
                     <Button v-if="q.status === 'accepted' && can('sales.orders.create')" size="sm" data-testid="convert-quotation" @click="converting = true">Convert to order</Button>
-                    <Button v-if="['draft', 'sent'].includes(q.status)" size="sm" variant="ghost" data-testid="decline-quotation" @click="act('decline')">Declined</Button>
                 </div>
             </template>
 

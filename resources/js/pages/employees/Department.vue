@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { Briefcase, Building2, User } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import RecordField from '@/components/foundation/record/RecordField.vue';
@@ -8,6 +8,7 @@ import RecordSection from '@/components/foundation/record/RecordSection.vue';
 import RecordSheet from '@/components/foundation/record/RecordSheet.vue';
 import StatusPill from '@/components/foundation/StatusPill.vue';
 import { usePermissions } from '@/composables/usePermissions';
+import { useRecordForm } from '@/composables/useRecordForm';
 
 type Dept = { id: number; name: string; division: string | null; manager_id: number | null; manager: string | null; open_positions: number; responsibilities: string | null; is_active: boolean; staff: { id: number; code: string; name: string; job_title: string | null }[] };
 const props = defineProps<{ department: Dept | null; managers: { id: number; name: string }[] }>();
@@ -21,7 +22,7 @@ const tabs = computed(() => (isNew.value ? [{ key: 'general', label: 'General' }
 const tab = ref('general');
 
 const fields = () => ({ name: d.value.name, division: d.value.division ?? '', manager_id: d.value.manager_id ? String(d.value.manager_id) : '', open_positions: String(d.value.open_positions), responsibilities: d.value.responsibilities ?? '', is_active: d.value.is_active });
-const form = useForm(fields());
+const form = useRecordForm(() => d.value.id, fields);
 form.transform((x) => ({ ...x, division: x.division || null, manager_id: x.manager_id || null, responsibilities: x.responsibilities || null }));
 
 const save = () => (isNew.value ? form.post('/employees/departments') : form.put(`/employees/departments/${d.value.id}`, { preserveScroll: true, onSuccess: () => form.defaults(fields()).reset() }));

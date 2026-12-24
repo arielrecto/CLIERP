@@ -11,6 +11,7 @@ use App\Modules\Sales\Models\CreditNote;
 use App\Modules\Sales\Models\ReceiptAllocation;
 use App\Modules\Sales\Models\SalesInvoice;
 use App\Modules\Sales\Models\SalesOrder;
+use App\Modules\Sales\Models\SalesOrderLine;
 use App\Modules\Sales\Services\CreditNoteService;
 use App\Modules\Sales\Services\InvoiceService;
 use App\Modules\Sales\Services\SalesTrail;
@@ -101,7 +102,7 @@ class InvoiceController extends Controller
         $invoice->load(['customer:id,name', 'lines.product:id,name', 'order:id,number']);
         $lines = [];
         foreach ($invoice->lines as $l) {
-            $lines[] = ['id' => $l->id, 'name' => $l->product->name ?? '', 'quantity' => (string) $l->quantity, 'credited' => (string) $l->credited_quantity, 'price' => (string) $l->unit_price, 'amount' => (string) $l->amount];
+            $lines[] = ['id' => $l->id, 'order_line_id' => $l->sales_order_line_id, 'name' => $l->product->name ?? '', 'quantity' => (string) $l->quantity, 'credited' => (string) $l->credited_quantity, 'price' => (string) $l->unit_price, 'amount' => (string) $l->amount];
         }
         $notes = [];
         foreach (CreditNote::where('sales_invoice_id', $invoice->id)->orderBy('id')->get() as $n) {
@@ -122,13 +123,37 @@ class InvoiceController extends Controller
                 'lines' => $lines, 'credit_notes' => $notes, 'payments' => $payments, 'trail' => $trail->forInvoice($invoice),
             ],
             'today' => now($company->timezone)->toDateString(),
+            // A draft edits in place; its lines can only be lines of its own order, up to what is open to bill.
+            'orderLines' => $invoice->status === SalesInvoice::DRAFT && $invoice->sales_order_id ? $this->orderLines($invoice) : [],
         ]);
+    }
+
+    /** @return list<array{id: int, sku: string, name: string, unit: string|null, open: string, price: string, tax_rate: string}> */
+    private function orderLines(SalesInvoice $invoice): array
+    {
+        $mine = $invoice->lines->groupBy('sales_order_line_id')->map(fn ($g) => $g->reduce(fn (string $s, $l) => bcadd($s, (string) $l->quantity, 4), '0'));
+        $out = [];
+        foreach (SalesOrderLine::with(['product.salesUnit:id,abbreviation', 'product.baseUnit:id,abbreviation'])->where('sales_order_id', $invoice->sales_order_id)->orderBy('id')->get() as $l) {
+            $product = $l->product;
+            $out[] = [
+                'id' => $l->id, 'sku' => $product->sku ?? '', 'name' => $product->name ?? '', 'unit' => $product ? ($product->salesUnit ?? $product->baseUnit)?->abbreviation : null,
+                // Open to bill on this draft: what it bills now plus what is still uninvoiced.
+                'open' => bcadd($this->invoices->invoiceable($l), (string) ($mine[$l->id] ?? '0'), 4), 'price' => (string) $l->unit_price, 'tax_rate' => (string) $l->tax_rate,
+            ];
+        }
+
+        return $out;
     }
 
     public function update(Request $request, SalesInvoice $invoice): RedirectResponse
     {
-        $data = $request->validate(['due_date' => ['required', 'date', 'after_or_equal:'.$invoice->invoice_date->toDateString()], 'notes' => ['nullable', 'string', 'max:255']]);
-        $this->guard(fn () => $this->invoices->update($invoice, $data), 'status');
+        $data = $request->validate([
+            'invoice_date' => ['sometimes', 'date'], 'due_date' => ['required', 'date', 'after_or_equal:'.($request->input('invoice_date') ?: $invoice->invoice_date->toDateString())],
+            'notes' => ['nullable', 'string', 'max:255'],
+            'lines' => ['sometimes', 'array', 'min:1'], 'lines.*.order_line_id' => ['required', 'integer'],
+            'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'], 'lines.*.unit_price' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
+        ]);
+        $this->guard(fn () => $this->invoices->update($invoice, $data), isset($data['lines']) ? 'lines' : 'status');
         Toast::success("{$invoice->number} saved.");
 
         return back();

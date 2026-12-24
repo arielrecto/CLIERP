@@ -10,6 +10,7 @@ use App\Modules\Foundation\Support\Toast;
 use App\Modules\Purchasing\Http\Concerns\ReportsRuleBreaks;
 use App\Modules\Purchasing\Models\PurchaseInvoice;
 use App\Modules\Purchasing\Models\PurchaseOrder;
+use App\Modules\Purchasing\Models\PurchaseOrderLine;
 use App\Modules\Purchasing\Models\VendorPaymentAllocation;
 use App\Modules\Purchasing\Services\InvoiceService;
 use App\Modules\Purchasing\Services\PurchaseTrail;
@@ -71,7 +72,7 @@ class InvoiceController extends Controller
         $invoice->load(['vendor:id,name', 'order:id,number', 'lines.orderLine.product:id,sku,name']);
         $lines = [];
         foreach ($invoice->lines as $l) {
-            $lines[] = ['sku' => $l->orderLine->product?->sku, 'name' => $l->orderLine->product?->name, 'quantity' => (string) $l->quantity, 'unit_price' => (string) $l->unit_price, 'amount' => (string) $l->amount];
+            $lines[] = ['line_id' => $l->purchase_order_line_id, 'sku' => $l->orderLine->product?->sku, 'name' => $l->orderLine->product?->name, 'quantity' => (string) $l->quantity, 'unit_price' => (string) $l->unit_price, 'tax_rate' => (string) $l->tax_rate, 'amount' => (string) $l->amount];
         }
         $payments = [];
         foreach (VendorPaymentAllocation::with('payment:id,number,payment_date')->where('purchase_invoice_id', $invoice->id)->orderBy('id')->get() as $a) {
@@ -87,7 +88,38 @@ class InvoiceController extends Controller
                 'balance' => $invoice->balance(), 'issues' => $invoice->match_issues ?? [], 'journal' => $invoice->journal_number, 'lines' => $lines, 'payments' => $payments,
                 'trail' => $trail->forInvoice($invoice),
             ],
+            // A held bill edits in place; its lines can only be lines of its own order.
+            'orderLines' => $invoice->status === PurchaseInvoice::ON_HOLD ? $this->orderLines($invoice->purchase_order_id) : [],
         ]);
+    }
+
+    /** @return list<array{id: int, sku: string, name: string, unit: string|null, ordered: string, accepted: string, invoiced: string, price: string, tax_rate: string}> */
+    private function orderLines(int $orderId): array
+    {
+        $out = [];
+        foreach (PurchaseOrderLine::with(['product:id,sku,name', 'unit:id,abbreviation'])->where('purchase_order_id', $orderId)->orderBy('id')->get() as $l) {
+            $out[] = [
+                'id' => $l->id, 'sku' => $l->product->sku, 'name' => $l->product->name, 'unit' => $l->unit?->abbreviation, 'ordered' => (string) $l->quantity,
+                'accepted' => (string) $l->accepted_quantity, 'invoiced' => (string) $l->invoiced_quantity, 'price' => (string) $l->unit_price, 'tax_rate' => (string) $l->tax_rate,
+            ];
+        }
+
+        return $out;
+    }
+
+    public function update(Request $request, PurchaseInvoice $invoice): RedirectResponse
+    {
+        $data = $request->validate([
+            'invoice_no' => ['required', 'string', 'max:60'], 'date' => ['required', 'date'], 'due_date' => ['nullable', 'date', 'after_or_equal:date'],
+            'ewt_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'lines' => ['required', 'array', 'min:1'], 'lines.*.line_id' => ['required', 'integer'],
+            'lines.*.quantity' => ['required', 'numeric', 'min:0', 'max:999999999'], 'lines.*.unit_price' => ['required', 'numeric', 'min:0', 'max:999999999'],
+        ]);
+        $data['lines'] = array_values($data['lines']);
+        $invoice = $this->guard(fn () => $this->service->revise($this->company(), $invoice, $data, $this->user($request)));
+        Toast::success($invoice->status === PurchaseInvoice::POSTED ? "Invoice {$invoice->vendor_invoice_no} now matches and is posted." : "Invoice {$invoice->vendor_invoice_no} saved; still on hold.");
+
+        return back();
     }
 
     public function store(Request $request, PurchaseOrder $order): RedirectResponse

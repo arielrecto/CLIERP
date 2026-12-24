@@ -7,6 +7,7 @@ use App\Modules\Foundation\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
 /**
@@ -29,10 +30,11 @@ use Illuminate\Support\Carbon;
  * @property string|null $notes
  * @property string|null $failure_reason
  * @property Carbon|null $delivered_at
+ * @property Carbon|null $deleted_at
  */
 class Delivery extends Model
 {
-    use Audited, BelongsToCompany;
+    use Audited, BelongsToCompany, SoftDeletes;
 
     public const DRAFT = 'draft';
 

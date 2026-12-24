@@ -64,6 +64,7 @@ Route::middleware(['web', 'auth', 'verified', 'module:purchasing'])->prefix('pur
     Route::get('invoices', [InvoiceController::class, 'index'])->middleware('can:purchasing.invoices.view')->name('invoices.index');
     Route::get('invoices/create', [InvoiceController::class, 'create'])->middleware('can:purchasing.invoices.create')->name('invoices.create');
     Route::get('invoices/{invoice}', [InvoiceController::class, 'show'])->whereNumber('invoice')->middleware('can:purchasing.invoices.view')->name('invoices.show');
+    Route::put('invoices/{invoice}', [InvoiceController::class, 'update'])->whereNumber('invoice')->middleware('can:purchasing.invoices.create')->name('invoices.update');
     Route::post('orders/{order}/invoices', [InvoiceController::class, 'store'])->middleware('can:purchasing.invoices.create')->name('invoices.store');
     Route::get('payments', [PaymentController::class, 'index'])->middleware('can:purchasing.payments.view')->name('payments.index');
     Route::post('payments', [PaymentController::class, 'store'])->middleware('can:purchasing.payments.create')->name('payments.store');

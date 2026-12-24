@@ -98,8 +98,7 @@ class EmployeeController extends Controller
     public function update(Request $request, Employee $employee): RedirectResponse
     {
         $data = $this->validated($request, $employee->company_id, $employee);
-        $employee->update($data);
-        $this->log->log('employee.updated', "Updated employee {$employee->code} {$employee->name}", $employee);
+        $employee->update($data); // Audited logs each changed field.
         Toast::success('Employee saved.');
 
         return back();

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { Building2, Mail, Phone, Tag, User } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import RecordField from '@/components/foundation/record/RecordField.vue';
@@ -8,6 +8,7 @@ import RecordSection from '@/components/foundation/record/RecordSection.vue';
 import RecordSheet from '@/components/foundation/record/RecordSheet.vue';
 import StatusPill from '@/components/foundation/StatusPill.vue';
 import { usePermissions } from '@/composables/usePermissions';
+import { useRecordForm } from '@/composables/useRecordForm';
 import { label } from '@/lib/format';
 
 type Address = { type: string; line1: string; city: string | null; province: string | null; postal_code: string | null };
@@ -40,7 +41,7 @@ const fields = () => {
         payment_term_id: v.payment_term_id ? String(v.payment_term_id) : '', payment_method_id: v.payment_method_id ? String(v.payment_method_id) : '', credit_limit: String(v.credit_limit ?? 0), addresses,
     };
 };
-const form = useForm(fields());
+const form = useRecordForm(() => c.value.id, fields);
 form.transform((d) => ({
     ...d, parent_id: d.parent_id || null, email: d.email || null, phone: d.phone || null, tin: d.tin || null, withholding_atc: d.withholding_atc || null,
     payment_term_id: d.payment_term_id || null, payment_method_id: d.payment_method_id || null, credit_limit: d.credit_limit || 0,

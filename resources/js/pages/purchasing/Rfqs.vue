@@ -18,7 +18,7 @@ const manage = computed(() => can('purchasing.rfqs.manage'));
 
 // The list only finds an RFQ: recording, comparing and approving quotations all happen on its sheet.
 const rows = computed(() => props.rfqs.data.map((r) => {
-    const quoted = r.quotations.filter((q) => q.status !== 'invited');
+    const quoted = r.quotations.filter((q) => q.total !== null);
     const best = quoted.reduce<Quote | null>((b, q) => (q.total !== null && (b === null || Number(q.total) < Number(b.total))) ? q : b, null);
     return { ...r, quoted: quoted.length, best };
 }));

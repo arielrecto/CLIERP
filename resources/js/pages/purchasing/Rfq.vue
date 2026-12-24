@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { CalendarDays, ClipboardList, FileText, Store } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import SearchMultiSelect from '@/components/foundation/SearchMultiSelect.vue';
@@ -9,10 +9,12 @@ import RecordLine from '@/components/foundation/record/RecordLine.vue';
 import RecordSection from '@/components/foundation/record/RecordSection.vue';
 import RecordTotals from '@/components/foundation/record/RecordTotals.vue';
 import RecordTrail, { type TrailStep } from '@/components/foundation/record/RecordTrail.vue';
+import type { RecordAction } from '@/components/foundation/record/actions';
 import RecordSheet from '@/components/foundation/record/RecordSheet.vue';
 import StatusPill from '@/components/foundation/StatusPill.vue';
 import { Button } from '@/components/ui/button';
 import { usePermissions } from '@/composables/usePermissions';
+import { useRecordForm } from '@/composables/useRecordForm';
 import { formatMoney } from '@/lib/format';
 
 type Quote = { id: number; vendor: string | null; vendor_id: number; status: string; lead_time_days: number | null; tax_rate: string; payment_term_id: number | null; notes: string | null; total: string | null; lowest: boolean; prices: Record<string, string> };
@@ -33,7 +35,9 @@ const r = computed(() => props.rfq ?? BLANK);
 const manage = computed(() => can('purchasing.rfqs.manage'));
 const canEdit = computed(() => (isNew.value || r.value.status === 'open') && manage.value);
 // Items first, then the vendors' quotations, details last.
-const tabs = computed(() => isNew.value ? [] : [{ key: 'lines', label: 'Items' }, { key: 'quotes', label: `Quotations (${r.value.quotations.filter((q) => q.status !== 'invited').length}/${r.value.quotations.length})` }, { key: 'details', label: 'Details' }]);
+// A vendor has quoted once it has given prices (the server sends a total only then).
+const quoted = computed(() => r.value.quotations.filter((q) => q.total !== null));
+const tabs = computed(() => isNew.value ? [] : [{ key: 'lines', label: 'Items' }, { key: 'quotes', label: `Quotations (${quoted.value.length}/${r.value.quotations.length})` }, { key: 'details', label: 'Details' }]);
 const tab = ref('lines');
 const qty = (n: string) => Number(n).toLocaleString('en-PH', { maximumFractionDigits: 4 });
 const sums = computed(() => {
@@ -49,9 +53,9 @@ const startLines = (): DocLine[] => {
 };
 // One form holds the header, the invited vendors and the items, new or saved, so any change brings up Save.
 const fields = () => ({ requisition_id: '', reply_by: r.value.reply_by, notes: r.value.notes ?? '', vendor_ids: r.value.quotations.map((q) => q.vendor_id), lines: startLines() });
-const form = useForm(fields());
+const form = useRecordForm(() => r.value.id, fields);
 // The items can change until the first vendor quotes: their prices are tied to the lines.
-const anyQuoted = computed(() => r.value.quotations.some((q) => q.status !== 'invited'));
+const anyQuoted = computed(() => quoted.value.length > 0);
 const canEditItems = computed(() => canEdit.value && !anyQuoted.value);
 const pickedRequisition = computed(() => props.requisitions?.find((p) => String(p.id) === form.requisition_id));
 // Linking a requisition is optional; picking one copies its items in, and they stay editable.
@@ -70,6 +74,9 @@ const save = () => isNew.value
     : form.put(`/purchasing/rfqs/${r.value.id}`, { preserveScroll: true, onSuccess: () => form.defaults(fields()).reset() });
 const discard = () => { if (isNew.value) { router.visit('/purchasing/rfqs'); return; } form.reset(); form.clearErrors(); };
 const closeRfq = () => router.post(`/purchasing/rfqs/${r.value.id}/close`, {}, { preserveScroll: true });
+const actions = computed<RecordAction[]>(() => [
+    { label: 'Close without award', testid: 'close-rfq', when: canEdit.value, confirm: `${r.value.number} stops taking quotations and no order is made.`, run: closeRfq },
+]);
 const award = (q: Quote) => router.post(`/purchasing/rfqs/${r.value.id}/quotations/${q.id}/award`, {}, { preserveScroll: true });
 
 </script>
@@ -77,18 +84,17 @@ const award = (q: Quote) => router.post(`/purchasing/rfqs/${r.value.id}/quotatio
 <template>
     <Head :title="isNew ? 'New request for quotation' : r.number" />
     <div class="p-4 md:p-6">
-        <RecordSheet :history="isNew ? null : { type: 'rfq', id: r.id }" v-model:tab="tab" :title="isNew ? 'New request for quotation' : r.number" :initials="isNew ? '+' : 'RF'" tone="sage" :tabs="tabs" :creating="isNew" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
+        <RecordSheet :actions="actions" :history="isNew ? null : { type: 'rfq', id: r.id }" v-model:tab="tab" :title="isNew ? 'New request for quotation' : r.number" :initials="isNew ? '+' : 'RF'" tone="sage" :tabs="tabs" :creating="isNew" :dirty="form.isDirty" :processing="form.processing" @save="save" @discard="discard">
             <template #crumbs><p class="text-sm text-muted-foreground"><Link href="/purchasing/rfqs" class="underline">RFQs</Link> / {{ isNew ? 'New' : r.number }}</p></template>
             <template v-if="!isNew" #lines>
                 <RecordLine :icon="CalendarDays">Reply by {{ r.reply_by }}</RecordLine>
-                <RecordLine :icon="Store">{{ r.quotations.length }} vendor{{ r.quotations.length === 1 ? '' : 's' }} invited · {{ r.quotations.filter((q) => q.status !== 'invited').length }} quoted</RecordLine>
+                <RecordLine :icon="Store">{{ r.quotations.length }} vendor{{ r.quotations.length === 1 ? '' : 's' }} invited · {{ quoted.length }} quoted</RecordLine>
                 <RecordLine :icon="ClipboardList">{{ r.lines.length }} item{{ r.lines.length === 1 ? '' : 's' }}<template v-if="r.requisition"> · from <Link :href="`/purchasing/requisitions/${r.requisition.id}`" class="underline">{{ r.requisition.number }}</Link></template></RecordLine>
                 <RecordLine v-if="r.order" :icon="FileText">Awarded to <Link :href="`/purchasing/orders/${r.order.id}`" class="underline" data-testid="order-link">{{ r.order.number }}</Link></RecordLine>
             </template>
             <template v-if="!isNew" #trail><RecordTrail :steps="r.trail" current="rfq" /></template>
             <template v-if="!isNew" #status>
                 <StatusPill :status="r.status" />
-                <Button v-if="canEdit" size="sm" variant="ghost" data-testid="close-rfq" @click="closeRfq">Close without award</Button>
             </template>
 
             <template v-if="isNew">
@@ -118,7 +124,7 @@ const award = (q: Quote) => router.post(`/purchasing/rfqs/${r.value.id}/quotatio
                                 <td class="p-2 font-medium"><Link :href="`/purchasing/rfqs/${r.id}/quotations/${q.id}`" class="underline-offset-2 hover:underline" :data-testid="`open-${q.vendor}`">{{ q.vendor }}</Link><span v-if="q.lowest" class="ml-2 rounded-full bg-primary/15 px-2 py-0.5 text-xs text-primary">Lowest</span></td>
                                 <td class="p-2 text-right tabular-nums">{{ q.total ? formatMoney(Number(q.total)) : '—' }}</td>
                                 <td class="p-2">{{ q.lead_time_days != null ? `${q.lead_time_days} days` : '—' }}</td>
-                                <td class="p-2">{{ q.status === 'invited' ? '—' : `${Number(q.tax_rate)}%` }}</td>
+                                <td class="p-2">{{ q.total === null ? '—' : `${Number(q.tax_rate)}%` }}</td>
                                 <td class="p-2"><StatusPill :status="q.status" /></td>
                                 <td class="p-2"><div class="flex justify-end gap-2">
                                     <Button v-if="canEdit && q.status === 'received' && can('purchasing.orders.create')" size="sm" :data-testid="`award-${q.vendor}`" title="Approve this quotation: it becomes a draft purchase order" @click="award(q)">Approve → PO</Button>

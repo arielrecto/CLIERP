@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { Gauge, Truck, User } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import RecordField from '@/components/foundation/record/RecordField.vue';
@@ -8,6 +8,7 @@ import RecordSection from '@/components/foundation/record/RecordSection.vue';
 import RecordSheet from '@/components/foundation/record/RecordSheet.vue';
 import StatusPill from '@/components/foundation/StatusPill.vue';
 import { usePermissions } from '@/composables/usePermissions';
+import { useRecordForm } from '@/composables/useRecordForm';
 import { label } from '@/lib/format';
 
 type Vehicle = { id: number; plate: string; description: string; type: string | null; capacity: string | null; driver: string | null; status: string; odometer: number; next_service: string | null; service_note: string | null; active: boolean };
@@ -25,7 +26,7 @@ const fields = () => ({
     plate: v.value.plate, description: v.value.description, vehicle_type: v.value.type ?? '', capacity_kg: v.value.capacity ? String(Number(v.value.capacity)) : '', driver: v.value.driver ?? '',
     odometer_km: String(v.value.odometer), next_service_date: v.value.next_service ?? '', service_note: v.value.service_note ?? '', status: v.value.status, is_active: v.value.active,
 });
-const form = useForm(fields());
+const form = useRecordForm(() => v.value.id, fields);
 form.transform((d) => ({ ...d, vehicle_type: d.vehicle_type || null, capacity_kg: d.capacity_kg || null, driver: d.driver || null, next_service_date: d.next_service_date || null, service_note: d.service_note || null }));
 const save = () => (isNew.value ? form.post('/logistics/vehicles') : form.put(`/logistics/vehicles/${v.value.id}`, { preserveScroll: true, onSuccess: () => form.defaults(fields()).reset() }));
 const discard = () => { if (isNew.value) { router.visit('/logistics/vehicles'); return; } form.reset(); form.clearErrors(); };

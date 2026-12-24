@@ -37,7 +37,7 @@ const release = (i: Invoice) => router.post(`/purchasing/invoices/${i.id}/releas
                             <td class="p-3 font-mono"><Link :href="`/purchasing/invoices/${i.id}`" class="hover:underline" data-testid="bill-link">{{ i.invoice_no }}</Link> <button type="button" class="text-xs text-muted-foreground hover:underline" :aria-expanded="expanded.has(i.id)" @click="toggle(i.id)">items</button></td>
                             <td class="p-3">{{ i.vendor }}</td><td class="p-3 font-mono">{{ i.po }}</td><td class="p-3">{{ i.due ?? '—' }}</td>
                             <td class="p-3 text-right tabular-nums">{{ money(i.total) }}</td><td class="p-3 text-right tabular-nums">{{ money(i.ewt) }}</td><td class="p-3 text-right tabular-nums">{{ money(i.net) }}</td>
-                            <td class="p-3"><StatusPill :status="i.status === 'posted' ? 'active' : 'closed'" /><span class="ml-1 text-xs text-muted-foreground" :data-testid="`inv-status-${i.invoice_no}`">{{ i.status === 'posted' ? 'Matched' : 'On hold' }}</span></td>
+                            <td class="p-3"><StatusPill :status="i.status === 'posted' ? 'matched' : 'on_hold'" :data-testid="`inv-status-${i.invoice_no}`" /></td>
                             <td class="p-3 text-right"><Button v-if="i.status === 'on_hold' && can('purchasing.invoices.override')" size="sm" variant="outline" :data-testid="`release-${i.invoice_no}`" @click="release(i)">Release</Button></td>
                         </tr>
                         <tr v-if="expanded.has(i.id)" class="border-b bg-muted/30"><td colspan="9" class="p-3 text-sm">

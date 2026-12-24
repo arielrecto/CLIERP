@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ChevronDown } from '@lucide/vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue';
+import { matchesSearch } from '@/lib/search';
 
 /**
  * Pick one record from a long list: type to narrow it, click or Enter to choose. Esc or a click outside leaves
@@ -20,8 +21,7 @@ const query = ref('');
 const open = ref(false);
 const active = ref(0);
 const shown = computed(() => {
-    const q = query.value.trim().toLowerCase();
-    return (q ? props.options.filter((o) => o.label.toLowerCase().includes(q) || (o.hint ?? '').toLowerCase().includes(q)) : props.options).slice(0, 50);
+    return props.options.filter((o) => matchesSearch(query.value, o.label, o.hint)).slice(0, 50);
 });
 const current = computed(() => props.options.find((o) => o.value === model.value));
 

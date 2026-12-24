@@ -13,8 +13,10 @@ use App\Modules\Foundation\Listeners\LogAuthEvents;
 use App\Modules\Foundation\Models\Company;
 use App\Modules\Foundation\Services\Attachables;
 use App\Modules\Foundation\Services\CurrentCompany;
+use App\Modules\Foundation\Services\Deletions;
 use App\Modules\Foundation\Services\ModuleRegistry;
 use App\Modules\Foundation\Services\PermissionChecker;
+use App\Modules\Foundation\Services\Reopenings;
 use App\Modules\Foundation\Support\ModuleDefinition;
 use App\Modules\Foundation\Support\NoContacts;
 use App\Modules\Foundation\Support\NoDeliveryRequests;
@@ -53,6 +55,8 @@ class FoundationServiceProvider extends ServiceProvider
     {
         $this->app->singleton(ModuleRegistry::class);
         $this->app->singleton(Attachables::class);
+        $this->app->singleton(Deletions::class);
+        $this->app->singleton(Reopenings::class);
         $this->app->scoped(CurrentCompany::class);
         $this->app->scoped(PermissionChecker::class);
         // Stand-ins so a module that reads these works alone; the module that supplies them rebinds.
@@ -68,6 +72,7 @@ class FoundationServiceProvider extends ServiceProvider
     {
         $types = $this->app->make(Attachables::class);
         $types->register('company', Company::class, 'foundation.companies.view', 'foundation.companies.configure');
+        $this->app->make(Deletions::class)->never('company', 'A company cannot be deleted. Switch off its modules or users instead.');
         $this->loadMigrationsFrom(__DIR__.'/Database/migrations');
         $this->loadRoutesFrom(__DIR__.'/routes/web.php');
 
@@ -90,6 +95,7 @@ class FoundationServiceProvider extends ServiceProvider
                 ['title' => 'Fiscal periods', 'icon' => 'calendar', 'href' => '/foundation/periods', 'permission' => 'foundation.periods.view'],
                 ['title' => 'Document numbers', 'icon' => 'hash', 'href' => '/foundation/numbering', 'permission' => 'foundation.numbering.view'],
                 ['title' => 'Activity log', 'icon' => 'history', 'href' => '/foundation/activity', 'permission' => 'foundation.activity.view'],
+                ['title' => 'Deleted records', 'icon' => 'archive', 'href' => '/foundation/deleted', 'permission' => 'foundation.activity.view'],
             ],
             permissions: self::PERMISSIONS,
             core: true,

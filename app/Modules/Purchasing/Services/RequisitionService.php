@@ -9,6 +9,7 @@ use App\Modules\Foundation\Services\DocumentNumberGenerator;
 use App\Modules\Foundation\Support\LineSummary;
 use App\Modules\Purchasing\Models\PurchaseOrder;
 use App\Modules\Purchasing\Models\Requisition;
+use App\Modules\Purchasing\Models\Rfq;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -105,6 +106,21 @@ class RequisitionService
 
             return $po;
         });
+    }
+
+    /** Why a requisition cannot go back to draft, or null when it can. */
+    public function reopenBlocker(Requisition $pr): ?string
+    {
+        if ($pr->status === Requisition::CONVERTED) {
+            return 'It became a purchase order. Reset or cancel that order instead.';
+        }
+
+        return Rfq::query()->where('requisition_id', $pr->id)->exists() ? 'An RFQ was made from it. Close or delete the RFQ first.' : null;
+    }
+
+    public function reopen(Requisition $pr): void
+    {
+        $pr->update(['status' => Requisition::DRAFT, 'decided_by' => null, 'decided_at' => null, 'decision_note' => null]);
     }
 
     /** @param  list<string>  $allowed */

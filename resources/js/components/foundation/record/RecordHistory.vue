@@ -2,6 +2,7 @@
 import { router } from '@inertiajs/vue3';
 import { History } from '@lucide/vue';
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { label } from '@/lib/format';
 
 /**
  * A record's change history beside its sheet: who did what and when, and for an edit each field's old and new
@@ -37,7 +38,7 @@ const when = (iso: string) => new Date(iso).toLocaleString('en-PH', { month: 'sh
                 <p class="text-xs text-muted-foreground"><span class="font-medium text-foreground">{{ e.user ?? 'System' }}</span> · {{ when(e.at) }}</p>
                 <ul v-if="e.changes.length" class="mt-1 grid gap-1">
                     <li v-for="c in e.changes" :key="c.label" class="leading-snug">
-                        <span class="capitalize text-muted-foreground">{{ c.label }}</span>
+                        <span class="text-muted-foreground">{{ label(c.label.replace(/ /g, '_')) }}</span>
                         <template v-if="c.from?.includes('; ') || c.to?.includes('; ')">
                             <span v-for="(line, k) in (c.from ?? '').split('; ').filter(Boolean)" :key="`f${k}`" class="block break-words text-muted-foreground line-through decoration-muted-foreground/50">{{ line }}</span>
                             <span v-for="(line, k) in (c.to ?? '').split('; ').filter(Boolean)" :key="`t${k}`" class="block break-words font-medium">{{ line }}</span>

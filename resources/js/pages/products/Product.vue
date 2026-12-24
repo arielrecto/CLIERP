@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { Barcode, Package, Tag } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import RecordField from '@/components/foundation/record/RecordField.vue';
@@ -8,6 +8,7 @@ import RecordSection from '@/components/foundation/record/RecordSection.vue';
 import RecordSheet from '@/components/foundation/record/RecordSheet.vue';
 import StatusPill from '@/components/foundation/StatusPill.vue';
 import { usePermissions } from '@/composables/usePermissions';
+import { useRecordForm } from '@/composables/useRecordForm';
 import { formatMoney, label } from '@/lib/format';
 
 type Unit = { id: number; name: string; abbreviation: string };
@@ -30,7 +31,7 @@ const fields = () => ({
     base_unit_id: String(p.value.base_unit_id), purchase_unit_id: p.value.purchase_unit_id ? String(p.value.purchase_unit_id) : '', purchase_factor: String(p.value.purchase_factor),
     sales_unit_id: p.value.sales_unit_id ? String(p.value.sales_unit_id) : '', sales_factor: String(p.value.sales_factor), list_price: String(p.value.list_price),
 });
-const form = useForm(fields());
+const form = useRecordForm(() => p.value.id, fields);
 form.transform((d) => ({ ...d, barcode: d.barcode || null, purchase_unit_id: d.purchase_unit_id || null, sales_unit_id: d.sales_unit_id || null }));
 const save = () => (isNew.value ? form.post('/products') : form.put(`/products/items/${p.value.id}`, { preserveScroll: true, onSuccess: () => form.defaults(fields()).reset() }));
 const discard = () => { if (isNew.value) { router.visit('/products'); return; } form.reset(); form.clearErrors(); };

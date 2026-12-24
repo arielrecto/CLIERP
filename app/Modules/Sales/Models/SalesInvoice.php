@@ -8,6 +8,7 @@ use App\Modules\Foundation\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
 /**
@@ -27,10 +28,11 @@ use Illuminate\Support\Carbon;
  * @property numeric-string $credited_amount
  * @property string|null $journal_number
  * @property string|null $notes
+ * @property Carbon|null $deleted_at
  */
 class SalesInvoice extends Model
 {
-    use Audited, BelongsToCompany;
+    use Audited, BelongsToCompany, SoftDeletes;
 
     public const DRAFT = 'draft';
 

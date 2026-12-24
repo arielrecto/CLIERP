@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { MapPin, Package, Warehouse as WarehouseIcon } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import RecordField from '@/components/foundation/record/RecordField.vue';
@@ -8,6 +8,7 @@ import RecordSection from '@/components/foundation/record/RecordSection.vue';
 import RecordSheet from '@/components/foundation/record/RecordSheet.vue';
 import StatusPill from '@/components/foundation/StatusPill.vue';
 import { usePermissions } from '@/composables/usePermissions';
+import { useRecordForm } from '@/composables/useRecordForm';
 import { formatMoney } from '@/lib/format';
 
 type Warehouse = { id: number; code: string; name: string; address: string | null; is_default: boolean; is_active: boolean; items: number; value: string };
@@ -22,7 +23,7 @@ const tabs = [{ key: 'general', label: 'General' }];
 const tab = ref('general');
 
 const fields = () => ({ code: w.value.code, name: w.value.name, address: w.value.address ?? '', is_default: w.value.is_default, is_active: w.value.is_active });
-const form = useForm(fields());
+const form = useRecordForm(() => w.value.id, fields);
 form.transform((d) => ({ ...d, address: d.address || null }));
 const save = () => (isNew.value ? form.post('/inventory/warehouses') : form.put(`/inventory/warehouses/${w.value.id}`, { preserveScroll: true, onSuccess: () => form.defaults(fields()).reset() }));
 const discard = () => { if (isNew.value) { router.visit('/inventory/warehouses'); return; } form.reset(); form.clearErrors(); };

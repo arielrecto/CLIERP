@@ -6,6 +6,7 @@ use App\Modules\Foundation\Concerns\Audited;
 use App\Modules\Foundation\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
 /**
@@ -19,10 +20,11 @@ use Illuminate\Support\Carbon;
  * @property numeric-string $total
  * @property string|null $notes
  * @property string|null $decision_note
+ * @property Carbon|null $deleted_at
  */
 class Requisition extends Model
 {
-    use Audited, BelongsToCompany;
+    use Audited, BelongsToCompany, SoftDeletes;
 
     public const DRAFT = 'draft';
 

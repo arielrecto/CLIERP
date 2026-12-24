@@ -5,6 +5,8 @@ namespace App\Modules\Inventory\Models;
 use App\Modules\Foundation\Concerns\Audited;
 use App\Modules\Foundation\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
@@ -14,10 +16,11 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $address
  * @property bool $is_default
  * @property bool $is_active
+ * @property Carbon|null $deleted_at
  */
 class Warehouse extends Model
 {
-    use Audited, BelongsToCompany;
+    use Audited, BelongsToCompany, SoftDeletes;
 
     protected $fillable = ['company_id', 'code', 'name', 'address', 'is_default', 'is_active'];
 
