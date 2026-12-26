@@ -3,6 +3,7 @@
 namespace Tests\Feature\Purchasing;
 
 use App\Modules\Foundation\Models\ActivityLog;
+use App\Modules\Products\Models\Unit;
 use App\Modules\Purchasing\Models\PurchaseOrder;
 use App\Modules\Purchasing\Models\Requisition;
 use App\Modules\Purchasing\Models\Rfq;
@@ -43,8 +44,8 @@ class EditInPlaceTest extends TestCase
         $this->assertSame([$other->id, '2026-03-11', '1200.00', '24.00', '1224.00'], [$po->vendor_id, $po->order_date->toDateString(), $po->subtotal, $po->tax_total, $po->total]);
         $this->assertSame([$corn->id, $rice->id], $po->lines()->orderBy('id')->pluck('product_id')->all());
         $items = ActivityLog::where('event', 'record.changed')->where('subject_id', $po->id)->get()->firstWhere(fn ($l) => ($l->properties['changes'][0]['label'] ?? '') === 'items');
-        $this->assertSame('RICE-25 × 10 @ 100, VAT 12%', $items?->properties['changes'][0]['from']);
-        $this->assertSame('CORN-50 × 5 @ 200, VAT 0%; RICE-25 × 2 @ 100, VAT 12%', $items?->properties['changes'][0]['to']);
+        $this->assertSame('RICE-25 × 10 box @ 100, VAT 12%', $items?->properties['changes'][0]['from']);
+        $this->assertSame('CORN-50 × 5 box @ 200, VAT 0%; RICE-25 × 2 box @ 100, VAT 12%', $items?->properties['changes'][0]['to']);
 
         // Once submitted, nothing changes and no pick-lists are sent.
         $this->post("/purchasing/orders/{$po->id}/submit");
@@ -123,5 +124,31 @@ class EditInPlaceTest extends TestCase
         $this->post("/purchasing/rfqs/{$rfq->id}/quotations/{$q->id}/award")->assertSessionHasNoErrors();
         $awarded = PurchaseOrder::latest('id')->firstOrFail();
         $this->delete("/foundation/records/purchase_order/{$awarded->id}")->assertSessionHasErrors('delete');
+    }
+
+    public function test_a_line_is_counted_in_the_unit_picked_from_the_products_units(): void
+    {
+        [$company, $admin, $rice, , $vendor] = $this->world();
+        $sack = Unit::withoutGlobalScopes()->create(['company_id' => $company->id, 'name' => 'Sack 25kg', 'abbreviation' => 'sk25']);
+        $rice->update(['purchase_unit_id' => $sack->id, 'purchase_factor' => '25']);
+        $base = $rice->base_unit_id;
+
+        // No unit given: the line is bought in the product's purchase unit.
+        $this->actingAs($admin)->post('/purchasing/orders', ['vendor_id' => $vendor->id, 'order_date' => '2026-03-10', 'lines' => [['product_id' => $rice->id, 'quantity' => 2, 'unit_price' => 1000, 'tax_rate' => 12]]])->assertSessionHasNoErrors();
+        $po = PurchaseOrder::firstOrFail();
+        $line = $po->lines()->firstOrFail();
+        $this->assertSame([$sack->id, '25.0000'], [$line->unit_id, (string) $line->factor]);
+
+        // The page offers both units and shows the line's own.
+        $this->get("/purchasing/orders/{$po->id}")->assertInertia(fn (Assert $p) => $p
+            ->where('order.lines.0.unit_id', $sack->id)->where('order.lines.0.unit', 'sk25')
+            ->where('products', fn ($products) => collect($products)->firstWhere('id', $rice->id)['units'] !== null && count(collect($products)->firstWhere('id', $rice->id)['units']) === 2));
+
+        // Switching the line to the base unit changes its factor; a unit the product is not bought in is refused.
+        $this->put("/purchasing/orders/{$po->id}", ['lines' => [['product_id' => $rice->id, 'quantity' => 50, 'unit_price' => 40, 'tax_rate' => 12, 'unit_id' => $base]]])->assertSessionHasNoErrors();
+        $line = $po->lines()->firstOrFail();
+        $this->assertSame([$base, '1.0000'], [$line->unit_id, (string) $line->factor]);
+        $other = Unit::withoutGlobalScopes()->create(['company_id' => $company->id, 'name' => 'Pallet', 'abbreviation' => 'plt']);
+        $this->put("/purchasing/orders/{$po->id}", ['lines' => [['product_id' => $rice->id, 'quantity' => 1, 'unit_price' => 40, 'tax_rate' => 12, 'unit_id' => $other->id]]])->assertSessionHasErrors('lines');
     }
 }

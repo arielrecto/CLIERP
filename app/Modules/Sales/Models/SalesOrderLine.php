@@ -3,6 +3,7 @@
 namespace App\Modules\Sales\Models;
 
 use App\Modules\Products\Models\Product;
+use App\Modules\Products\Models\Unit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -56,5 +57,11 @@ class SalesOrderLine extends Model
     public function baseQuantity(): string
     {
         return bcmul(bcadd((string) $this->quantity, (string) $this->free_quantity, 4), (string) $this->factor, 4);
+    }
+
+    /** @return BelongsTo<Unit, $this> */
+    public function unit(): BelongsTo
+    {
+        return $this->belongsTo(Unit::class, 'unit_id');
     }
 }

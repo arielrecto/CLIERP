@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import SearchSelect from '@/components/foundation/SearchSelect.vue';
 
 /**
@@ -16,6 +16,8 @@ const picked = computed({
 const options = computed(() => props.products.map((p) => ({ value: p.id, label: `${p.sku} · ${p.name}`, hint: p.unit ?? null })));
 const shown = computed(() => options.value.find((o) => o.value === picked.value)?.label ?? '');
 function done() { if (model.value !== '') editing.value = false; }
+// The picked item arrives from the parent a tick after the choice, so close the search once it has.
+watch(model, (v) => { if (v !== '') editing.value = false; });
 </script>
 
 <template>

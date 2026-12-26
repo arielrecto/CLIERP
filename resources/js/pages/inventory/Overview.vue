@@ -43,7 +43,7 @@ const qty = (v: string) => Number(v).toLocaleString('en-PH', { maximumFractionDi
             <KpiCard :value="formatMoney(Number(kpis.losses))" label="Losses this month" :warn="Number(kpis.losses) > 0" :note="Number(kpis.losses) > 0 ? 'Written off from stock' : undefined" :icon="TrendingDown" />
         </KpiRow>
         <div class="grid gap-4 lg:grid-cols-2">
-            <SectionCard title="Incoming" :subtitle="`${incoming.orders} open order${incoming.orders === 1 ? '' : 's'}${incoming.overdue ? `, ${incoming.overdue} late` : ''}`">
+            <SectionCard title="Incoming" href="/inventory/incoming" :subtitle="`${incoming.orders} open order${incoming.orders === 1 ? '' : 's'}${incoming.overdue ? `, ${incoming.overdue} late` : ''}`">
                 <ul v-if="incoming.items.length" class="grid gap-2 text-sm" data-testid="incoming-list">
                     <li v-for="(i, k) in incoming.items" :key="k" class="flex items-center justify-between gap-3 rounded-xl bg-muted/50 px-3 py-2">
                         <span class="min-w-0"><b class="block truncate">{{ i.name }}</b><span class="text-xs text-muted-foreground">{{ i.reference }} · {{ i.party }} · {{ i.expected ? `due ${i.expected}` : 'no date' }}</span></span>
@@ -52,14 +52,14 @@ const qty = (v: string) => Number(v).toLocaleString('en-PH', { maximumFractionDi
                 </ul>
                 <p v-else class="text-sm text-muted-foreground">Nothing is on order. Approved purchase orders that have not arrived show up here.</p>
             </SectionCard>
-            <SectionCard title="Outgoing" :subtitle="`${outgoing.deliveries} delivery${outgoing.deliveries === 1 ? '' : 'ies'} holding stock`">
+            <SectionCard title="Outgoing" href="/inventory/outgoing" :subtitle="`${outgoing.deliveries} document${outgoing.deliveries === 1 ? '' : 's'} holding stock`">
                 <ul v-if="outgoing.items.length" class="grid gap-2 text-sm" data-testid="outgoing-list">
                     <li v-for="(o, k) in outgoing.items" :key="k" class="flex items-center justify-between gap-3 rounded-xl bg-muted/50 px-3 py-2">
                         <span class="min-w-0"><b class="block truncate">{{ o.name }}</b><span class="text-xs text-muted-foreground">{{ o.reference }} · {{ o.party }} · {{ o.warehouse }} · {{ o.scheduled }}</span></span>
                         <span class="flex items-center gap-2 whitespace-nowrap tabular-nums"><StatusPill :status="o.status" /><Truck class="size-4 text-amber-700 dark:text-amber-300" />{{ plain(o.quantity) }} {{ o.unit }}</span>
                     </li>
                 </ul>
-                <p v-else class="text-sm text-muted-foreground">No stock is reserved. Deliveries that are ready, loading or on the road set stock aside here.</p>
+                <p v-else class="text-sm text-muted-foreground">No stock is reserved. Approved sales orders and deliveries that are ready, loading or on the road set stock aside here.</p>
             </SectionCard>
         </div>
         <SectionCard title="Flow of goods" subtitle="This month"><FlowSteps :steps="steps" /></SectionCard>

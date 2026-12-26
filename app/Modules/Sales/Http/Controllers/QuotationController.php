@@ -58,7 +58,7 @@ class QuotationController extends Controller
     {
         $data = $request->validate([
             'contact_id' => ['required', 'integer'], 'quote_date' => ['required', 'date'], 'valid_until' => ['required', 'date'], 'notes' => ['nullable', 'string', 'max:255'],
-            'lines' => ['required', 'array', 'min:1'], 'lines.*.product_id' => ['required', 'integer'], 'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'],
+            'lines' => ['required', 'array', 'min:1'], 'lines.*.product_id' => ['required', 'integer'], 'lines.*.unit_id' => ['nullable', 'integer'], 'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'],
             'lines.*.unit_price' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
         ]);
         $q = $this->guard(fn () => $this->service->create($this->company(), $this->user($request), $data), 'lines');
@@ -100,7 +100,7 @@ class QuotationController extends Controller
         $data = $request->validate([
             'contact_id' => ['sometimes', 'integer'], 'quote_date' => ['sometimes', 'date'],
             'valid_until' => ['required', 'date', 'after_or_equal:'.($request->input('quote_date') ?: $quotation->quote_date->toDateString())], 'notes' => ['nullable', 'string', 'max:255'],
-            'lines' => ['sometimes', 'array', 'min:1'], 'lines.*.product_id' => ['required', 'integer'], 'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'],
+            'lines' => ['sometimes', 'array', 'min:1'], 'lines.*.product_id' => ['required', 'integer'], 'lines.*.unit_id' => ['nullable', 'integer'], 'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'],
             'lines.*.unit_price' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
         ]);
         $this->guard(fn () => $this->service->update($quotation, $data), isset($data['lines']) ? 'lines' : 'status');

@@ -23,7 +23,7 @@ class DeliveryReservations implements StockReservations
             foreach ($d->lines as $line) {
                 $out[] = [
                     'product_id' => $line->product_id, 'warehouse_id' => $d->warehouse_id, 'quantity' => DeliveryMath::decimal($line->quantity),
-                    'reference' => $d->number, 'party' => $d->customer_name, 'scheduled' => $d->scheduled_for->toDateString(), 'status' => $d->status, 'href' => '/logistics/deliveries',
+                    'reference' => $d->number, 'party' => $d->customer_name, 'scheduled' => $d->scheduled_for->toDateString(), 'status' => $d->status, 'href' => "/logistics/deliveries/{$d->id}",
                 ];
             }
         }

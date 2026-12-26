@@ -169,6 +169,7 @@ class SalesTest extends TestCase
         $this->put("/sales/orders/{$a->id}", ['notes' => 'Too late'])->assertSessionHasErrors('status'); // approved orders are locked
         $this->actingAs($admin)->get('/inventory/stock')->assertInertia(fn (Assert $p) => $p->where('balances.data.0.quantity', '100.0000')->where('balances.data.0.reserved', '60.0000'));
         $this->actingAs($admin)->get('/inventory')->assertInertia(fn (Assert $p) => $p->where('outgoing.items.0.reference', $a->number));
+        $this->actingAs($admin)->get('/inventory/outgoing')->assertInertia(fn (Assert $p) => $p->where('rows.0.reference', $a->number)->where('rows.0.href', "/sales/orders/{$a->id}"));
 
         $this->actingAs($admin)->post("/sales/orders/{$b->id}/approve")->assertSessionHasErrors('document'); // only 40 left to promise
         $this->actingAs($admin)->post("/sales/orders/{$a->id}/cancel")->assertSessionHasNoErrors();

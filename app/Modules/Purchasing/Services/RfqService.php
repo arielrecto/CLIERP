@@ -42,17 +42,10 @@ class RfqService
             }
             // The requisition is an optional link; its items are the starting point, and what was sent (maybe edited) wins.
             if ($lines === []) {
-                $lines = $pr->lines->map(fn ($l) => ['product_id' => $l->product_id, 'quantity' => (string) $l->quantity])->all();
+                $lines = $pr->lines->map(fn ($l) => ['product_id' => $l->product_id, 'quantity' => (string) $l->quantity, 'unit_id' => $l->unit_id])->all();
             }
         }
-        if ($lines === []) {
-            throw new PurchasingException('Add at least one item to quote.');
-        }
-        foreach ($lines as $i => $l) {
-            if (! is_numeric($l['quantity'] ?? null) || (float) $l['quantity'] <= 0) {
-                throw new PurchasingException('Line '.($i + 1).': the quantity must be greater than zero.');
-            }
-        }
+        $lines = $this->checkedLines($company->id, $lines);
 
         return DB::transaction(function () use ($company, $user, $data, $vendors, $requisitionId, $lines) {
             $rfq = Rfq::create([
@@ -60,7 +53,7 @@ class RfqService
                 'reply_by' => $data['reply_by'], 'status' => Rfq::OPEN, 'notes' => $data['notes'] ?? null, 'created_by' => $user->id,
             ]);
             foreach ($lines as $l) {
-                $rfq->lines()->create(['product_id' => (int) $l['product_id'], 'quantity' => DocumentMath::decimal($l['quantity'])]);
+                $rfq->lines()->create($l);
             }
             foreach ($vendors as $vid) {
                 $rfq->quotations()->create(['vendor_id' => $vid, 'status' => VendorQuotation::INVITED]);
@@ -119,7 +112,7 @@ class RfqService
                 'vendor_id' => $quotation->vendor_id, 'order_date' => CarbonImmutable::now($company->timezone)->toDateString(),
                 'payment_term_id' => $quotation->payment_term_id, 'requisition_id' => $rfq->requisition_id, 'notes' => "From {$rfq->number}",
                 'expected_date' => $quotation->lead_time_days ? CarbonImmutable::now($company->timezone)->addDays($quotation->lead_time_days)->toDateString() : null,
-                'lines' => $rfq->lines->map(fn ($l) => ['product_id' => $l->product_id, 'quantity' => (string) $l->quantity, 'unit_price' => (string) $price[$l->id]->unit_price, 'tax_rate' => (string) $quotation->tax_rate])->all(),
+                'lines' => $rfq->lines->map(fn ($l) => ['product_id' => $l->product_id, 'quantity' => (string) $l->quantity, 'unit_id' => $l->unit_id, 'unit_price' => (string) $price[$l->id]->unit_price, 'tax_rate' => (string) $quotation->tax_rate])->all(),
             ]);
             $quotation->update(['status' => VendorQuotation::AWARDED]);
             // Only vendors who answered are declined; one who never quoted stays as invited, so it never counts as a quote.
@@ -145,10 +138,11 @@ class RfqService
         if ($rfq->status !== Rfq::OPEN) {
             throw new PurchasingException('This RFQ is no longer open.');
         }
-        $rfq->load(['quotations.vendor:id,name', 'lines.product:id,sku']);
+        $rfq->load(['quotations.vendor:id,name', 'lines.product:id,sku', 'lines.unit:id,abbreviation']);
         $quoted = $rfq->quotations->where('status', '!=', VendorQuotation::INVITED);
-        $lines = isset($data['lines']) ? (array) $data['lines'] : null;
-        if ($lines !== null && $quoted->isNotEmpty() && LineSummary::of($rfq->lines) !== $this->summaryOf($rfq, $lines)) {
+        $lines = isset($data['lines']) ? $this->checkedLines($rfq->company_id, (array) $data['lines']) : null;
+        $same = $lines !== null && $this->sameLines($rfq, $lines);
+        if ($lines !== null && ! $same && $quoted->isNotEmpty()) {
             throw new PurchasingException('A vendor has already quoted, so the items can no longer change.');
         }
         $vendorIds = isset($data['vendor_ids']) ? array_values(array_unique(array_map('intval', (array) $data['vendor_ids']))) : null;
@@ -167,18 +161,15 @@ class RfqService
             }
         }
 
-        DB::transaction(function () use ($rfq, $data, $lines, $vendorIds) {
+        DB::transaction(function () use ($rfq, $data, $lines, $same, $vendorIds) {
             $rfq->update(['reply_by' => $data['reply_by'], 'notes' => $data['notes'] ?? null]);
-            if ($lines !== null) {
+            if ($lines !== null && ! $same) {
                 $before = LineSummary::of($rfq->lines);
-                $rows = $this->checkedLines($rfq->company_id, $lines);
-                if ($before !== $this->summaryOf($rfq, $lines)) {
-                    $rfq->lines()->delete();
-                    foreach ($rows as $l) {
-                        $rfq->lines()->create($l);
-                    }
-                    $this->log->itemsChanged($rfq, $before, LineSummary::of($rfq->lines()->with('product:id,sku')->get()));
+                $rfq->lines()->delete();
+                foreach ($lines as $l) {
+                    $rfq->lines()->create($l);
                 }
+                $this->log->itemsChanged($rfq, $before, LineSummary::of($rfq->lines()->with('product:id,sku', 'unit:id,abbreviation')->get()));
             }
             if ($vendorIds !== null) {
                 $before = $rfq->quotations->map(fn (VendorQuotation $q) => (string) $q->vendor?->name)->sort()->values()->all();
@@ -193,48 +184,54 @@ class RfqService
     }
 
     /**
+     * Each line checked: an item that can be bought, a quantity, and one of the item's units (its purchase unit
+     * when none is picked).
+     *
      * @param  array<int, mixed>  $lines
-     * @return list<array{product_id: int, quantity: numeric-string}>
+     * @return list<array{product_id: int, quantity: numeric-string, unit_id: int, factor: numeric-string}>
      */
     private function checkedLines(int $companyId, array $lines): array
     {
         if ($lines === []) {
             throw new PurchasingException('Add at least one item to quote.');
         }
+        $ids = array_map(fn ($l) => is_array($l) ? (int) ($l['product_id'] ?? 0) : 0, $lines);
+        $products = Product::withoutGlobalScopes()->with(['baseUnit', 'purchaseUnit', 'salesUnit'])->where(['company_id' => $companyId, 'can_buy' => true])->whereIn('id', $ids)->get()->keyBy('id');
         $rows = [];
-        foreach ($lines as $i => $l) {
+        foreach (array_values($lines) as $i => $l) {
             $l = is_array($l) ? $l : [];
+            $n = $i + 1;
             if (! is_numeric($l['quantity'] ?? null) || (float) $l['quantity'] <= 0) {
-                throw new PurchasingException('Line '.($i + 1).': the quantity must be greater than zero.');
+                throw new PurchasingException("Line {$n}: the quantity must be greater than zero.");
             }
-            $ok = Product::withoutGlobalScopes()->where(['company_id' => $companyId, 'can_buy' => true])->whereKey((int) ($l['product_id'] ?? 0))->exists();
-            if (! $ok) {
-                throw new PurchasingException('Line '.($i + 1).': choose an item that can be bought.');
-            }
-            $rows[] = ['product_id' => (int) $l['product_id'], 'quantity' => DocumentMath::decimal($l['quantity'])];
+            $product = $products->get((int) ($l['product_id'] ?? 0)) ?? throw new PurchasingException("Line {$n}: choose an item that can be bought.");
+            $unitId = is_numeric($l['unit_id'] ?? null) ? (int) $l['unit_id'] : $product->purchaseUnitId();
+            $factor = $product->factorFor($unitId) ?? throw new PurchasingException("Line {$n}: {$product->sku} is not bought in that unit. Pick one of its units.");
+            $rows[] = ['product_id' => $product->id, 'quantity' => DocumentMath::decimal($l['quantity']), 'unit_id' => $unitId, 'factor' => $factor];
         }
 
         return $rows;
     }
 
     /**
-     * How the sent lines would read, to tell whether they differ from what is saved.
+     * Whether the checked lines are the RFQ's lines as they stand (same items, quantities and units, in order).
      *
-     * @param  array<int, mixed>  $lines
-     * @return list<string>
+     * @param  list<array{product_id: int, quantity: numeric-string, unit_id: int, factor: numeric-string}>  $lines
      */
-    private function summaryOf(Rfq $rfq, array $lines): array
+    private function sameLines(Rfq $rfq, array $lines): bool
     {
-        $skus = Product::withoutGlobalScopes()->where('company_id', $rfq->company_id)->whereIn('id', array_map(fn ($l) => is_array($l) ? (int) ($l['product_id'] ?? 0) : 0, $lines))->pluck('sku', 'id');
-        $out = [];
-        foreach ($lines as $l) {
-            $l = is_array($l) ? $l : [];
-            $q = is_numeric($l['quantity'] ?? null) ? (string) $l['quantity'] : '0';
-            $q = str_contains($q, '.') ? rtrim(rtrim($q, '0'), '.') : $q;
-            $out[] = ($skus[(int) ($l['product_id'] ?? 0)] ?? '#'.(int) ($l['product_id'] ?? 0)).' × '.$q;
+        $now = $rfq->lines->values();
+        if ($now->count() !== count($lines)) {
+            return false;
+        }
+        foreach ($lines as $i => $l) {
+            $line = $now[$i];
+            if ($line->product_id !== $l['product_id'] || bccomp((string) $line->quantity, $l['quantity'], 4) !== 0 || ($line->unit_id ?? $l['unit_id']) !== $l['unit_id']) {
+                return false;
+            }
         }
 
-        return $out;
+        return true;
     }
 
     public function close(Rfq $rfq, User $user): void

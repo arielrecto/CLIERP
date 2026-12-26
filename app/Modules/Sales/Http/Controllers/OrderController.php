@@ -62,7 +62,7 @@ class OrderController extends Controller
         $data = $request->validate([
             'contact_id' => ['required', 'integer'], 'salesperson_id' => ['nullable', 'integer', Rule::exists('salespeople', 'id')->where('company_id', $this->company()->id)->where('is_active', true)], 'order_date' => ['required', 'date'], 'delivery_date' => ['nullable', 'date', 'after_or_equal:order_date'], 'warehouse_id' => ['nullable', 'integer'],
             'delivery_address' => ['nullable', 'string', 'max:255'], 'notes' => ['nullable', 'string', 'max:255'],
-            'lines' => ['required', 'array', 'min:1'], 'lines.*.product_id' => ['required', 'integer'], 'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'],
+            'lines' => ['required', 'array', 'min:1'], 'lines.*.product_id' => ['required', 'integer'], 'lines.*.unit_id' => ['nullable', 'integer'], 'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'],
             'lines.*.unit_price' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
         ]);
         $order = $this->guard(fn () => $this->service->create($this->company(), $this->user($request), $data), 'lines');
@@ -105,7 +105,7 @@ class OrderController extends Controller
             'salesperson_id' => ['nullable', 'integer', Rule::exists('salespeople', 'id')->where('company_id', $this->company()->id)->where('is_active', true)],
             'delivery_date' => ['nullable', 'date', 'after_or_equal:'.($request->input('order_date') ?: $order->order_date->toDateString())],
             'warehouse_id' => ['nullable', 'integer'], 'delivery_address' => ['nullable', 'string', 'max:255'], 'notes' => ['nullable', 'string', 'max:255'],
-            'lines' => ['sometimes', 'array', 'min:1'], 'lines.*.product_id' => ['required', 'integer'], 'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'],
+            'lines' => ['sometimes', 'array', 'min:1'], 'lines.*.product_id' => ['required', 'integer'], 'lines.*.unit_id' => ['nullable', 'integer'], 'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'],
             'lines.*.unit_price' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
         ]);
         $this->guard(fn () => $this->service->update($order, $data), isset($data['lines']) ? 'lines' : 'status');

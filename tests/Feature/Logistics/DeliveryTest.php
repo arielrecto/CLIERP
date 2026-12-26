@@ -54,6 +54,7 @@ class DeliveryTest extends TestCase
         $this->actingAs($admin)->post("/logistics/deliveries/{$d->id}/ready")->assertSessionHasNoErrors();
         $this->actingAs($admin)->get('/inventory/stock')->assertInertia(fn (Assert $p) => $p->where('balances.data.0.quantity', '100.0000')->where('balances.data.0.reserved', '40.0000'));
         $this->actingAs($admin)->get('/inventory')->assertInertia(fn (Assert $p) => $p->where('outgoing.deliveries', 1)->where('outgoing.items.0.reference', 'DR-2026-0001')->where('outgoing.items.0.quantity', '40.0000'));
+        $this->actingAs($admin)->get('/inventory/outgoing')->assertInertia(fn (Assert $p) => $p->component('inventory/Flow')->has('rows', 1)->where('rows.0.reference', 'DR-2026-0001')->where('rows.0.status', 'ready')->where('rows.0.warehouse', 'MAIN')->where('rows.0.href', "/logistics/deliveries/{$d->id}"));
 
         // A second delivery cannot promise the same goods twice.
         $second = $this->newDelivery($admin, $product, $main, '70');

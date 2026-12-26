@@ -15,6 +15,29 @@ use App\Modules\Sales\Models\PriceRule;
 class PriceEngine
 {
     /**
+     * The quote for a line in another of the item's units (a box of 24 where the list price is per pack): the
+     * quantity is counted in the sales unit for the rules, then the price and free goods are given back per line unit.
+     *
+     * @param  numeric-string  $quantity  in the line's unit
+     * @param  numeric-string  $factor  base units in the line's unit
+     * @return array{list: numeric-string, unit: numeric-string, free: numeric-string, rule: string|null, saves: numeric-string}
+     */
+    public function quoteIn(Company $company, ?int $contactId, Product $product, string $quantity, string $date, string $factor): array
+    {
+        $usual = $product->factorFor($product->salesUnitId()) ?? '1.0000';
+        $ratio = bcdiv($factor, $usual, 8);
+        $quote = $this->quote($company, $contactId, $product, bcmul($quantity, $ratio, 4), $date);
+        if (bccomp($ratio, '1', 8) === 0) {
+            return $quote;
+        }
+
+        return [
+            'list' => bcmul($quote['list'], $ratio, 4), 'unit' => bcmul($quote['unit'], $ratio, 4), 'free' => bcdiv($quote['free'], $ratio, 4),
+            'rule' => $quote['rule'], 'saves' => $quote['saves'],
+        ];
+    }
+
+    /**
      * @param  numeric-string  $quantity  in the product's sales unit
      * @return array{list: numeric-string, unit: numeric-string, free: numeric-string, rule: string|null, saves: numeric-string}
      */

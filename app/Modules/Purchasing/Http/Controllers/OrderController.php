@@ -81,7 +81,7 @@ class OrderController extends Controller
             'payment_term_id' => ['nullable', 'integer'],
             'notes' => ['nullable', 'string', 'max:255'],
             'lines' => ['required', 'array', 'min:1'],
-            'lines.*.product_id' => ['required', 'integer'],
+            'lines.*.product_id' => ['required', 'integer'], 'lines.*.unit_id' => ['nullable', 'integer'],
             'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'],
             'lines.*.unit_price' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
             'lines.*.tax_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
@@ -109,7 +109,7 @@ class OrderController extends Controller
         $lines = [];
         foreach ($order->lines as $l) {
             $lines[] = [
-                'product_id' => $l->product_id, 'sku' => $l->product?->sku, 'name' => $l->product?->name, 'unit' => $l->unit?->abbreviation, 'quantity' => (string) $l->quantity,
+                'product_id' => $l->product_id, 'sku' => $l->product?->sku, 'name' => $l->product?->name, 'unit_id' => $l->unit_id, 'unit' => $l->unit?->abbreviation, 'quantity' => (string) $l->quantity,
                 'unit_price' => (string) $l->unit_price, 'tax_rate' => (string) $l->tax_rate, 'amount' => (string) $l->amount,
                 'accepted' => (string) $l->accepted_quantity, 'invoiced' => (string) $l->invoiced_quantity,
             ];
@@ -142,7 +142,7 @@ class OrderController extends Controller
             'payment_term_id' => ['nullable', 'integer'],
             'notes' => ['nullable', 'string', 'max:255'],
             'lines' => ['sometimes', 'array', 'min:1'],
-            'lines.*.product_id' => ['required', 'integer'],
+            'lines.*.product_id' => ['required', 'integer'], 'lines.*.unit_id' => ['nullable', 'integer'],
             'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'],
             'lines.*.unit_price' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
             'lines.*.tax_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],

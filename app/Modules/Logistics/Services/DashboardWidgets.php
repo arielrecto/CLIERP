@@ -20,7 +20,7 @@ class DashboardWidgets
 
         $attention = [];
         foreach ($failed as $d) {
-            $attention[] = ['title' => "{$d->number} to {$d->customer_name} failed", 'detail' => $d->failure_reason ?? 'Needs a new date', 'status' => 'failed', 'href' => '/logistics/deliveries'];
+            $attention[] = ['title' => "{$d->number} to {$d->customer_name} failed", 'detail' => $d->failure_reason ?? 'Needs a new date', 'status' => 'failed', 'href' => "/logistics/deliveries/{$d->id}"];
         }
 
         return [

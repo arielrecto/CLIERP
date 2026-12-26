@@ -55,16 +55,61 @@ class Product extends Model
     /**
      * The items a purchasing document can pick, each with the unit it is bought in.
      *
-     * @return list<array{id: int, sku: string, name: string, unit: string|null}>
+     * @return list<array{id: int, sku: string, name: string, unit: string|null, unit_id: int, units: list<array{id: int, unit: string, factor: numeric-string}>}>
      */
     public static function purchaseChoices(): array
     {
         $list = [];
-        foreach (self::with(['purchaseUnit:id,abbreviation', 'baseUnit:id,abbreviation'])->where(['is_active' => true, 'can_buy' => true])->orderBy('sku')->get() as $p) {
-            $list[] = ['id' => $p->id, 'sku' => $p->sku, 'name' => $p->name, 'unit' => ($p->purchaseUnit ?? $p->baseUnit)?->abbreviation];
+        foreach (self::with(['purchaseUnit:id,abbreviation', 'baseUnit:id,abbreviation', 'salesUnit:id,abbreviation'])->where(['is_active' => true, 'can_buy' => true])->orderBy('sku')->get() as $p) {
+            $list[] = ['id' => $p->id, 'sku' => $p->sku, 'name' => $p->name, 'unit' => ($p->purchaseUnit ?? $p->baseUnit)?->abbreviation, 'unit_id' => $p->purchaseUnitId(), 'units' => $p->unitOptions()];
         }
 
         return $list;
+    }
+
+    /**
+     * The units this item can be put on a document line in: its base unit, and its purchase and sales units with
+     * how many base units each holds. A line picks one, and keeps that factor so stock converts correctly.
+     *
+     * @return list<array{id: int, unit: string, factor: numeric-string}>
+     */
+    public function unitOptions(): array
+    {
+        $options = [];
+        foreach ([[$this->baseUnit, '1.0000'], [$this->purchaseUnit, $this->purchase_factor], [$this->salesUnit, $this->sales_factor]] as [$unit, $factor]) {
+            if ($unit instanceof Unit && ! isset($options[$unit->id])) {
+                $options[$unit->id] = ['id' => $unit->id, 'unit' => $unit->abbreviation, 'factor' => $unit->id === $this->base_unit_id ? '1.0000' : $factor];
+            }
+        }
+
+        return array_values($options);
+    }
+
+    /**
+     * Base units in one of the chosen unit, or null when the item is not sold or bought in that unit.
+     *
+     * @return numeric-string|null
+     */
+    public function factorFor(int $unitId): ?string
+    {
+        foreach ($this->unitOptions() as $option) {
+            if ($option['id'] === $unitId) {
+                return $option['factor'];
+            }
+        }
+
+        return null;
+    }
+
+    /** The unit a purchase line starts in: the purchase unit when there is one (25 kg sacks), else the base unit. */
+    public function purchaseUnitId(): int
+    {
+        return $this->purchase_unit_id ?? $this->base_unit_id;
+    }
+
+    public function salesUnitId(): int
+    {
+        return $this->sales_unit_id ?? $this->base_unit_id;
     }
 
     /** @return BelongsTo<Unit, $this> */

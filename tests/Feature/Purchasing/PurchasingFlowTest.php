@@ -18,6 +18,7 @@ use App\Modules\Purchasing\Services\PurchasingException;
 use App\Modules\Purchasing\Services\ReceivingService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\InteractsWithFoundation;
 use Tests\Concerns\MakesPurchases;
 use Tests\Concerns\MakesStock;
@@ -267,5 +268,16 @@ class PurchasingFlowTest extends TestCase
         app(InvoiceService::class)->release($company, $held, $user);
         $this->assertSame($count + 1, JournalEntry::withoutGlobalScopes()->count());
         $this->assertNotNull($held->fresh()->journal_number);
+    }
+
+    public function test_inventory_lists_every_incoming_line_from_the_overview(): void
+    {
+        [$company, $user, $product] = $this->setUpCompany('inventory');
+        $po = $this->approvedOrder($company, $user, $product, qty: '10', price: '1000');
+
+        $this->actingAs($user)->get('/inventory')->assertInertia(fn (Assert $p) => $p->where('incoming.orders', 1)->where('incoming.items.0.reference', $po->number));
+        $this->get('/inventory/incoming')->assertInertia(fn (Assert $p) => $p->component('inventory/Flow')->where('kind', 'incoming')->has('rows', 1)
+            ->where('rows.0.reference', $po->number)->where('rows.0.sku', $product->sku)->where('rows.0.quantity', '10.0000')->where('rows.0.href', "/purchasing/orders/{$po->id}"));
+        $this->get('/inventory/outgoing')->assertInertia(fn (Assert $p) => $p->component('inventory/Flow')->where('kind', 'outgoing')->has('rows', 0));
     }
 }

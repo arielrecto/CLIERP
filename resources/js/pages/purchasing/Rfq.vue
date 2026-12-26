@@ -3,7 +3,7 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import { CalendarDays, ClipboardList, FileText, Store } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import SearchMultiSelect from '@/components/foundation/SearchMultiSelect.vue';
-import RecordLines, { type DocLine } from '@/components/foundation/record/RecordLines.vue';
+import RecordLines, { type DocLine, type LineProduct } from '@/components/foundation/record/RecordLines.vue';
 import RecordField from '@/components/foundation/record/RecordField.vue';
 import RecordLine from '@/components/foundation/record/RecordLine.vue';
 import RecordSection from '@/components/foundation/record/RecordSection.vue';
@@ -20,13 +20,13 @@ import { formatMoney } from '@/lib/format';
 type Quote = { id: number; vendor: string | null; vendor_id: number; status: string; lead_time_days: number | null; tax_rate: string; payment_term_id: number | null; notes: string | null; total: string | null; lowest: boolean; prices: Record<string, string> };
 type Rfq = {
     id: number; number: string; status: string; reply_by: string; notes: string | null; requisition: { id: number; number: string } | null; order: { id: number; number: string } | null;
-    lines: { id: number; product_id: number; sku: string | null; name: string | null; quantity: string; unit: string | null; unit_price: string | null; tax_rate: string | null; amount: string | null; tax: string | null }[];
+    lines: { id: number; product_id: number; sku: string | null; name: string | null; quantity: string; unit_id: number | null; unit: string | null; unit_price: string | null; tax_rate: string | null; amount: string | null; tax: string | null }[];
     priced_by: string | null; quotations: Quote[]; trail: TrailStep[];
 };
 const props = defineProps<{
     rfq: Rfq | null;
-    vendors?: { id: number; name: string }[]; products?: { id: number; sku: string; name: string; unit?: string | null }[];
-    requisitions?: { id: number; number: string; department: string; lines: { product_id: number; quantity: string }[] }[]; today?: string; prefill?: { product_id: number; quantity: string }[];
+    vendors?: { id: number; name: string }[]; products?: LineProduct[];
+    requisitions?: { id: number; number: string; department: string; lines: { product_id: number; quantity: string; unit_id: number | null }[] }[]; today?: string; prefill?: { product_id: number; quantity: string }[];
 }>();
 const isNew = computed(() => props.rfq === null);
 const BLANK: Rfq = { id: 0, number: '', status: 'open', reply_by: '', notes: null, requisition: null, order: null, lines: [], priced_by: null, quotations: [], trail: [] };
@@ -48,7 +48,7 @@ const sums = computed(() => {
 
 const blankLine = (): DocLine => ({ product_id: '', quantity: '', unit_price: '', tax_rate: '12' });
 const startLines = (): DocLine[] => {
-    if (!isNew.value) return r.value.lines.map((l) => ({ ...blankLine(), product_id: String(l.product_id), quantity: String(Number(l.quantity)) }));
+    if (!isNew.value) return r.value.lines.map((l) => ({ ...blankLine(), product_id: String(l.product_id), quantity: String(Number(l.quantity)), unit_id: l.unit_id ? String(l.unit_id) : undefined, unit: l.unit }));
     return props.prefill?.length ? props.prefill.map((l) => ({ ...blankLine(), product_id: String(l.product_id), quantity: l.quantity })) : [blankLine()];
 };
 // One form holds the header, the invited vendors and the items, new or saved, so any change brings up Save.
@@ -62,10 +62,10 @@ const pickedRequisition = computed(() => props.requisitions?.find((p) => String(
 function pickRequisition(id: string) {
     form.requisition_id = id;
     const pr = props.requisitions?.find((p) => String(p.id) === id);
-    if (pr) form.lines = pr.lines.map((l) => ({ ...blankLine(), product_id: String(l.product_id), quantity: String(Number(l.quantity)) }));
+    if (pr) form.lines = pr.lines.map((l) => ({ ...blankLine(), product_id: String(l.product_id), quantity: String(Number(l.quantity)), unit_id: l.unit_id ? String(l.unit_id) : undefined }));
 }
 const lineErrors = computed(() => Object.entries(form.errors).filter(([k]) => k.startsWith('lines')).map(([, m]) => m).join(' '));
-const sentLines = (d: { lines: DocLine[] }) => d.lines.filter((l) => l.product_id).map((l) => ({ product_id: Number(l.product_id), quantity: l.quantity }));
+const sentLines = (d: { lines: DocLine[] }) => d.lines.filter((l) => l.product_id).map((l) => ({ product_id: Number(l.product_id), quantity: l.quantity, unit_id: l.unit_id ? Number(l.unit_id) : null }));
 form.transform((d) => isNew.value
     ? { ...d, requisition_id: d.requisition_id || null, notes: d.notes || null, lines: sentLines(d) }
     : { reply_by: d.reply_by, notes: d.notes || null, vendor_ids: d.vendor_ids, ...(canEditItems.value ? { lines: sentLines(d) } : {}) });

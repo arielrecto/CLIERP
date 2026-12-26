@@ -12,14 +12,14 @@ class SalesLineBuilder
 
     /**
      * @param  array<int, array<string, mixed>>  $lines
-     * @return list<array{product_id: int, quantity: numeric-string, free_quantity: numeric-string, unit_id: int|null, factor: numeric-string, unit_price: numeric-string, tax_rate: numeric-string, amount: numeric-string, tax: numeric-string, rule_name: string|null}>
+     * @return list<array{product_id: int, quantity: numeric-string, free_quantity: numeric-string, unit_id: int, factor: numeric-string, unit_price: numeric-string, tax_rate: numeric-string, amount: numeric-string, tax: numeric-string, rule_name: string|null}>
      */
     public function build(Company $company, array $lines, ?int $contactId, string $date): array
     {
         if ($lines === []) {
             throw new SalesException('Add at least one line.');
         }
-        $products = Product::withoutGlobalScopes()->where('company_id', $company->id)->whereIn('id', array_column($lines, 'product_id'))->get()->keyBy('id');
+        $products = Product::withoutGlobalScopes()->with(['baseUnit', 'purchaseUnit', 'salesUnit'])->where('company_id', $company->id)->whereIn('id', array_column($lines, 'product_id'))->get()->keyBy('id');
         $defaultRate = $company->tax_class === 'vat' ? '12.0000' : '0.0000';
 
         $rows = [];
@@ -36,12 +36,13 @@ class SalesLineBuilder
             if (bccomp($quantity, '0', 4) <= 0) {
                 throw new SalesException("Line {$n}: the quantity must be greater than zero.");
             }
-            $unitId = $product->sales_unit_id;
-            $factor = $unitId ? SalesMath::decimal($product->sales_factor) : '1.0000';
+            // The line's unit: the one picked, else the item's sales unit, else its base unit.
+            $unitId = is_numeric($line['unit_id'] ?? null) ? (int) $line['unit_id'] : $product->salesUnitId();
+            $factor = $product->factorFor($unitId) ?? throw new SalesException("Line {$n}: {$product->sku} is not sold in that unit. Pick one of its units.");
 
             $given = $line['unit_price'] ?? null;
             if ($given === null || $given === '') {
-                $quote = $this->prices->quote($company, $contactId, $product, $quantity, $date);
+                $quote = $this->prices->quoteIn($company, $contactId, $product, $quantity, $date, $factor);
                 if (bccomp($quote['list'], '0', 4) <= 0) {
                     throw new SalesException("Line {$n}: {$product->sku} has no list price. Set one on the product or type a price.");
                 }

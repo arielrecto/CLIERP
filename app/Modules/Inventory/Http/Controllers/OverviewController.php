@@ -8,9 +8,8 @@ use App\Modules\Inventory\Models\StockBalance;
 use App\Modules\Inventory\Models\StockCount;
 use App\Modules\Inventory\Models\StockMovement;
 use App\Modules\Inventory\Models\Warehouse;
+use App\Modules\Inventory\Services\FlowRows;
 use App\Modules\Inventory\Services\ReplenishmentReport;
-use App\Modules\Inventory\Services\StockFlow;
-use App\Modules\Products\Models\Product;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -19,7 +18,7 @@ class OverviewController extends Controller
 {
     use ResolvesCompany;
 
-    public function __invoke(ReplenishmentReport $replenishment, StockFlow $flow): Response
+    public function __invoke(ReplenishmentReport $replenishment, FlowRows $rows): Response
     {
         $company = $this->company();
         $month = now($company->timezone)->startOfMonth()->toDateString();
@@ -28,21 +27,18 @@ class OverviewController extends Controller
         $moves = StockMovement::whereDate('movement_date', '>=', $month);
         $losses = StockMovement::where('type', 'adjustment')->where('value', '<', 0)->whereDate('movement_date', '>=', $month)->toBase()->sum('value');
 
-        $incoming = $flow->incomingLines($company);
-        $outgoing = $flow->outgoingLines($company);
-        $products = Product::with('baseUnit:id,abbreviation')->whereIn('id', array_unique([...array_column($incoming, 'product_id'), ...array_column($outgoing, 'product_id')]))->get()->keyBy('id');
-        $warehouses = Warehouse::pluck('code', 'id');
-        $describe = fn (array $l) => ['sku' => $products[$l['product_id']]->sku ?? null, 'name' => $products[$l['product_id']]->name ?? null, 'unit' => $products[$l['product_id']]->baseUnit->abbreviation ?? null, 'quantity' => $l['quantity'], 'reference' => $l['reference'], 'party' => $l['party'], 'href' => $l['href']];
+        $incoming = $rows->incoming($company);
+        $outgoing = $rows->outgoing($company);
 
         return Inertia::render('inventory/Overview', [
             'incoming' => [
                 'orders' => count(array_unique(array_column($incoming, 'reference'))), 'lines' => count($incoming),
-                'overdue' => count(array_filter($incoming, fn (array $l) => $l['expected'] !== null && $l['expected'] < now($company->timezone)->toDateString())),
-                'items' => array_map(fn (array $l) => [...$describe($l), 'expected' => $l['expected']], array_slice($incoming, 0, 8)),
+                'overdue' => count(array_filter($incoming, fn (array $l) => $l['late'])),
+                'items' => array_slice($incoming, 0, 8),
             ],
             'outgoing' => [
                 'deliveries' => count(array_unique(array_column($outgoing, 'reference'))), 'lines' => count($outgoing),
-                'items' => array_map(fn (array $l) => [...$describe($l), 'scheduled' => $l['scheduled'], 'status' => $l['status'], 'warehouse' => $warehouses[$l['warehouse_id']] ?? null], array_slice($outgoing, 0, 8)),
+                'items' => array_slice($outgoing, 0, 8),
             ],
             'kpis' => [
                 'value' => number_format((float) $balances->sum('value'), 2, '.', ''),

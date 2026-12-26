@@ -4,7 +4,7 @@ import { CalendarDays, Store, Wallet } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import FormField from '@/components/foundation/FormField.vue';
 import type { RecordAction } from '@/components/foundation/record/actions';
-import RecordLines, { type DocLine } from '@/components/foundation/record/RecordLines.vue';
+import RecordLines, { type DocLine, type LineProduct } from '@/components/foundation/record/RecordLines.vue';
 import RecordField from '@/components/foundation/record/RecordField.vue';
 import RecordLine from '@/components/foundation/record/RecordLine.vue';
 import RecordSection from '@/components/foundation/record/RecordSection.vue';
@@ -19,7 +19,7 @@ import { usePermissions } from '@/composables/usePermissions';
 import { useRecordForm } from '@/composables/useRecordForm';
 import { formatMoney, label } from '@/lib/format';
 
-type Line = { product_id: number; sku: string; name: string; unit: string | null; quantity: string; unit_price: string; tax_rate: string; amount: string; accepted: string; invoiced: string };
+type Line = { product_id: number; sku: string; name: string; unit: string | null; unit_id: number | null; quantity: string; unit_price: string; tax_rate: string; amount: string; accepted: string; invoiced: string };
 type Order = {
     id: number; number: string; vendor: string; vendor_id: number; date: string; expected: string | null; status: string; subtotal: string; tax_total: string; total: string;
     notes: string | null; decision_note: string | null; payment_term_id: number | null; approver: string | null; can_decide: boolean; lines: Line[];
@@ -29,7 +29,7 @@ type Order = {
 };
 const props = defineProps<{
     order: Order | null; terms: { id: number; name: string }[];
-    vendors?: { id: number; name: string; payment_term_id: number | null }[]; products?: { id: number; sku: string; name: string; unit?: string | null }[]; today?: string;
+    vendors?: { id: number; name: string; payment_term_id: number | null }[]; products?: LineProduct[]; today?: string;
 }>();
 const isNew = computed(() => props.order === null);
 const BLANK: Order = {
@@ -49,7 +49,7 @@ const tab = ref('lines');
 const fields = () => ({
     vendor_id: isNew.value ? '' : String(o.value.vendor_id), order_date: isNew.value ? (props.today ?? '') : o.value.date,
     expected_date: o.value.expected ?? '', payment_term_id: o.value.payment_term_id ? String(o.value.payment_term_id) : '', notes: o.value.notes ?? '',
-    lines: (isNew.value ? [{ product_id: '', quantity: '', unit_price: '', tax_rate: '12' }] : o.value.lines.map((l) => ({ product_id: String(l.product_id), quantity: String(Number(l.quantity)), unit_price: String(Number(l.unit_price)), tax_rate: String(Number(l.tax_rate)) }))) as DocLine[],
+    lines: (isNew.value ? [{ product_id: '', quantity: '', unit_price: '', tax_rate: '12' }] : o.value.lines.map((l) => ({ product_id: String(l.product_id), quantity: String(Number(l.quantity)), unit_price: String(Number(l.unit_price)), tax_rate: String(Number(l.tax_rate)), unit_id: l.unit_id ? String(l.unit_id) : undefined, unit: l.unit }))) as DocLine[],
 });
 const form = useRecordForm(() => o.value.id, fields);
 const lineErrors = computed(() => Object.entries(form.errors).filter(([k]) => k.startsWith('lines')).map(([, m]) => m).join(' '));
@@ -65,7 +65,7 @@ const pickVendor = (id: string) => {
 };
 form.transform((d) => ({
     ...d, expected_date: d.expected_date || null, payment_term_id: d.payment_term_id || null, notes: d.notes || null,
-    lines: d.lines.filter((l) => l.product_id).map((l) => ({ ...l, product_id: Number(l.product_id) })),
+    lines: d.lines.filter((l) => l.product_id).map((l) => ({ product_id: Number(l.product_id), quantity: l.quantity, unit_price: l.unit_price, tax_rate: l.tax_rate, unit_id: l.unit_id ? Number(l.unit_id) : null })),
 }));
 const save = () => isNew.value
     ? form.post('/purchasing/orders')

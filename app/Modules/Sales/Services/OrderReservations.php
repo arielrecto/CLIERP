@@ -29,7 +29,7 @@ class OrderReservations implements StockReservations
                 if (bccomp($left, '0', 4) > 0) {
                     $out[] = [
                         'product_id' => $line->product_id, 'warehouse_id' => $order->warehouse_id, 'quantity' => $left, 'reference' => $order->number,
-                        'party' => $order->customer?->name, 'scheduled' => $order->delivery_date?->toDateString(), 'status' => $order->status, 'href' => '/sales/orders',
+                        'party' => $order->customer?->name, 'scheduled' => $order->delivery_date?->toDateString(), 'status' => $order->status, 'href' => "/sales/orders/{$order->id}",
                     ];
                 }
             }

@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Inventory\Http\Controllers\CountController;
+use App\Modules\Inventory\Http\Controllers\FlowController;
 use App\Modules\Inventory\Http\Controllers\LevelController;
 use App\Modules\Inventory\Http\Controllers\LocationController;
 use App\Modules\Inventory\Http\Controllers\LossController;
@@ -13,6 +14,8 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware(['web', 'auth', 'verified', 'module:inventory'])->prefix('inventory')->name('inventory.')->group(function () {
     Route::get('/', OverviewController::class)->middleware('can:inventory.stock.view')->name('overview');
+    Route::get('incoming', [FlowController::class, 'incoming'])->middleware('can:inventory.stock.view')->name('incoming');
+    Route::get('outgoing', [FlowController::class, 'outgoing'])->middleware('can:inventory.stock.view')->name('outgoing');
 
     Route::get('locations', [LocationController::class, 'index'])->middleware('can:inventory.locations.view')->name('locations.index');
     Route::post('warehouses/{warehouse}/zones', [LocationController::class, 'storeZone'])->middleware('can:inventory.locations.configure')->name('locations.zones');

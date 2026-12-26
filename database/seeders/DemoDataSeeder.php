@@ -57,6 +57,7 @@ class DemoDataSeeder extends Seeder
         $this->sales();
         $this->logistics();
         (new DemoTransactions($this->company))->run();
+        $this->buyingUnits();
         $this->command?->info('Demo company ready. Sign in as admin@clierp.test / password and pick it in the company switcher.');
     }
 
@@ -121,6 +122,19 @@ class DemoDataSeeder extends Seeder
             if ($sku === 'SUGAR-1') {
                 app(StockLedger::class)->opening($this->company, $product, $annex, '150', $cost, $date);
             }
+        }
+    }
+
+    /**
+     * Some items are bought in bigger units than they are stocked and sold in: a 20-pack bale of sugar, a
+     * case of 12 bottles of oil. Set after the demo documents, which are all in the base unit.
+     */
+    private function buyingUnits(): void
+    {
+        $bale = Unit::withoutGlobalScopes()->firstOrCreate(['company_id' => $this->company->id, 'name' => 'Bale'], ['abbreviation' => 'bale']);
+        $case = Unit::withoutGlobalScopes()->firstOrCreate(['company_id' => $this->company->id, 'name' => 'Case'], ['abbreviation' => 'case']);
+        foreach (['SUGAR-1' => [$bale, '20'], 'OIL-1L' => [$case, '12']] as $sku => [$unit, $factor]) {
+            Product::withoutGlobalScopes()->where(['company_id' => $this->company->id, 'sku' => $sku])->update(['purchase_unit_id' => $unit->id, 'purchase_factor' => $factor]);
         }
     }
 

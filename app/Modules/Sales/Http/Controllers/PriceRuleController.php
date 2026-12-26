@@ -78,11 +78,12 @@ class PriceRuleController extends Controller
 
     public function check(Request $request): JsonResponse
     {
-        $data = $request->validate(['contact_id' => ['nullable', 'integer'], 'product_id' => ['required', 'integer'], 'quantity' => ['required', 'numeric', 'gt:0', 'max:999999999']]);
+        $data = $request->validate(['contact_id' => ['nullable', 'integer'], 'product_id' => ['required', 'integer'], 'quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'], 'unit_id' => ['nullable', 'integer']]);
         $company = $this->company();
-        $product = Product::findOrFail((int) $data['product_id']);
+        $product = Product::with(['baseUnit', 'purchaseUnit', 'salesUnit'])->findOrFail((int) $data['product_id']);
         $qty = SalesMath::decimal($data['quantity']);
-        $quote = $this->engine->quote($company, isset($data['contact_id']) ? (int) $data['contact_id'] : null, $product, $qty, now($company->timezone)->toDateString());
+        $factor = $product->factorFor(isset($data['unit_id']) ? (int) $data['unit_id'] : $product->salesUnitId()) ?? abort(422, 'The item is not sold in that unit.');
+        $quote = $this->engine->quoteIn($company, isset($data['contact_id']) ? (int) $data['contact_id'] : null, $product, $qty, now($company->timezone)->toDateString(), $factor);
 
         return response()->json([...$quote, 'total' => SalesMath::round(bcmul($quote['unit'], $qty, 8))]);
     }

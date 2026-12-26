@@ -99,7 +99,7 @@ class RequisitionService
             $po = $this->orders->create($company, $user, [
                 'vendor_id' => $vendorId, 'order_date' => CarbonImmutable::now($company->timezone)->toDateString(), 'requisition_id' => $pr->id,
                 'notes' => "From {$pr->number}",
-                'lines' => $pr->lines->map(fn ($l) => ['product_id' => $l->product_id, 'quantity' => (string) $l->quantity, 'unit_price' => (string) $l->unit_price, 'tax_rate' => 12])->all(),
+                'lines' => $pr->lines->map(fn ($l) => ['product_id' => $l->product_id, 'quantity' => (string) $l->quantity, 'unit_id' => $l->unit_id, 'unit_price' => (string) $l->unit_price, 'tax_rate' => 12])->all(),
             ]);
             $pr->update(['status' => Requisition::CONVERTED]);
             $this->log->log('requisition.converted', "{$pr->number} became {$po->number}", $pr, userId: $user->id);

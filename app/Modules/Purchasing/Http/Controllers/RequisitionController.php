@@ -68,7 +68,7 @@ class RequisitionController extends Controller
             'need_by' => ['nullable', 'date'],
             'notes' => ['nullable', 'string', 'max:255'],
             'lines' => ['required', 'array', 'min:1'],
-            'lines.*.product_id' => ['required', 'integer'],
+            'lines.*.product_id' => ['required', 'integer'], 'lines.*.unit_id' => ['nullable', 'integer'],
             'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'],
             'lines.*.unit_price' => ['required', 'numeric', 'min:0', 'max:999999999'],
         ]);
@@ -83,11 +83,11 @@ class RequisitionController extends Controller
     {
         $company = $this->company();
         $user = $request->user() ?? abort(401);
-        $requisition->load('lines.product:id,sku,name');
+        $requisition->load('lines.product:id,sku,name', 'lines.unit:id,abbreviation');
         $total = (string) $requisition->total;
         $lines = [];
         foreach ($requisition->lines as $l) {
-            $lines[] = ['product_id' => $l->product_id, 'sku' => $l->product?->sku, 'name' => $l->product?->name, 'quantity' => (string) $l->quantity, 'unit_price' => (string) $l->unit_price];
+            $lines[] = ['product_id' => $l->product_id, 'sku' => $l->product?->sku, 'name' => $l->product?->name, 'unit_id' => $l->unit_id, 'unit' => $l->unit?->abbreviation, 'quantity' => (string) $l->quantity, 'unit_price' => (string) $l->unit_price];
         }
         $order = PurchaseOrder::where('requisition_id', $requisition->id)->first();
 
@@ -109,7 +109,7 @@ class RequisitionController extends Controller
         $data = $request->validate([
             'department_id' => ['nullable', 'integer'], 'department' => ['nullable', 'string', 'max:80'], 'need_by' => ['nullable', 'date'], 'notes' => ['nullable', 'string', 'max:255'],
             'lines' => ['sometimes', 'array', 'min:1'],
-            'lines.*.product_id' => ['required', 'integer'],
+            'lines.*.product_id' => ['required', 'integer'], 'lines.*.unit_id' => ['nullable', 'integer'],
             'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'],
             'lines.*.unit_price' => ['required', 'numeric', 'min:0', 'max:999999999'],
         ]);

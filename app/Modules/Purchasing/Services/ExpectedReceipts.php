@@ -28,7 +28,7 @@ class ExpectedReceipts implements IncomingGoods
             foreach ($order->lines as $line) {
                 $left = $this->left($line);
                 if (bccomp($left, '0', 4) > 0) {
-                    $out[] = ['product_id' => $line->product_id, 'quantity' => $left, 'reference' => $order->number, 'party' => $order->vendor?->name, 'expected' => $order->expected_date?->toDateString(), 'href' => '/purchasing/orders'];
+                    $out[] = ['product_id' => $line->product_id, 'quantity' => $left, 'reference' => $order->number, 'party' => $order->vendor?->name, 'expected' => $order->expected_date?->toDateString(), 'href' => "/purchasing/orders/{$order->id}"];
                 }
             }
         }

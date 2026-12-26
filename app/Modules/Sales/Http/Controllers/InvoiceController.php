@@ -133,10 +133,10 @@ class InvoiceController extends Controller
     {
         $mine = $invoice->lines->groupBy('sales_order_line_id')->map(fn ($g) => $g->reduce(fn (string $s, $l) => bcadd($s, (string) $l->quantity, 4), '0'));
         $out = [];
-        foreach (SalesOrderLine::with(['product.salesUnit:id,abbreviation', 'product.baseUnit:id,abbreviation'])->where('sales_order_id', $invoice->sales_order_id)->orderBy('id')->get() as $l) {
+        foreach (SalesOrderLine::with(['unit:id,abbreviation', 'product.salesUnit:id,abbreviation', 'product.baseUnit:id,abbreviation'])->where('sales_order_id', $invoice->sales_order_id)->orderBy('id')->get() as $l) {
             $product = $l->product;
             $out[] = [
-                'id' => $l->id, 'sku' => $product->sku ?? '', 'name' => $product->name ?? '', 'unit' => $product ? ($product->salesUnit ?? $product->baseUnit)?->abbreviation : null,
+                'id' => $l->id, 'sku' => $product->sku ?? '', 'name' => $product->name ?? '', 'unit' => ($l->unit ?? $product->salesUnit ?? $product->baseUnit)?->abbreviation,
                 // Open to bill on this draft: what it bills now plus what is still uninvoiced.
                 'open' => bcadd($this->invoices->invoiceable($l), (string) ($mine[$l->id] ?? '0'), 4), 'price' => (string) $l->unit_price, 'tax_rate' => (string) $l->tax_rate,
             ];

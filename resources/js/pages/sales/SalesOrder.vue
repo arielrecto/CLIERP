@@ -16,7 +16,8 @@ import { usePermissions } from '@/composables/usePermissions';
 import { useRecordForm } from '@/composables/useRecordForm';
 import { formatMoney, label } from '@/lib/format';
 
-type Line = { product_id: number; sku: string | null; name: string | null; unit: string | null; quantity: string; free: string; price: string; amount: string; rule: string | null; delivered: string };
+type FormLine = { product_id: string; quantity: string; unit_price: string; unit_id?: string; unit?: string | null };
+type Line = { product_id: number; sku: string | null; name: string | null; unit: string | null; unit_id: number | null; quantity: string; free: string; price: string; amount: string; rule: string | null; delivered: string };
 type Order = {
     id: number; number: string; customer: string | null; customer_id: number; date: string; delivery_date: string | null; status: string; warehouse_id: number | null; warehouse: string | null;
     address: string | null; notes: string | null; from_quote: boolean; salesperson_id: number | null; subtotal: string; tax: string; total: string; lines: Line[];
@@ -24,7 +25,7 @@ type Order = {
 };
 const props = defineProps<{
     order: Order | null; warehouses: { id: number; code: string; name: string; is_default?: boolean }[]; salespeople: { id: number; name: string }[]; viaLogistics: boolean;
-    customers?: { id: number; name: string; type: string }[]; products?: { id: number; sku: string; name: string; list_price: string; unit: string | null }[]; today?: string;
+    customers?: { id: number; name: string; type: string }[]; products?: { id: number; sku: string; name: string; list_price: string; unit: string | null; unit_id?: number; units?: { id: number; unit: string; factor: string }[] }[]; today?: string;
 }>();
 const isNew = computed(() => props.order === null);
 const BLANK: Order = {
@@ -45,7 +46,7 @@ const fields = () => ({
     delivery_address: o.value.address ?? '', notes: o.value.notes ?? '',
     contact_id: isNew.value ? '' : String(o.value.customer_id), order_date: isNew.value ? (props.today ?? '') : o.value.date,
     // A rule-priced line stays on the rules (blank price) so a new quantity re-prices it; a typed price stays typed.
-    lines: isNew.value ? [{ product_id: '', quantity: '', unit_price: '' }] : o.value.lines.map((l) => ({ product_id: String(l.product_id), quantity: String(Number(l.quantity)), unit_price: l.rule ? '' : String(Number(l.price)) })),
+    lines: isNew.value ? [{ product_id: '', quantity: '', unit_price: '' }] : o.value.lines.map((l) => ({ product_id: String(l.product_id), quantity: String(Number(l.quantity)), unit_price: l.rule ? '' : String(Number(l.price)), unit_id: l.unit_id ? String(l.unit_id) : undefined, unit: l.unit })) as FormLine[],
 });
 // One form holds the header and the item lines, new or saved, so any change brings up Save.
 const form = useRecordForm(() => o.value.id, fields);
@@ -53,7 +54,7 @@ const subtotal = ref(0);
 const lineErrors = computed(() => Object.entries(form.errors).filter(([k]) => k.startsWith('lines')).map(([, m]) => m).join(' '));
 form.transform((d) => ({
     ...d, salesperson_id: d.salesperson_id || null, delivery_date: d.delivery_date || null, warehouse_id: d.warehouse_id || null, delivery_address: d.delivery_address || null, notes: d.notes || null,
-    ...(canEdit.value ? { lines: d.lines.filter((l) => l.product_id && l.quantity).map((l) => ({ ...l, unit_price: l.unit_price || null })) } : { lines: undefined, contact_id: undefined, order_date: undefined }),
+    ...(canEdit.value ? { lines: d.lines.filter((l) => l.product_id && l.quantity).map((l) => ({ product_id: l.product_id, quantity: l.quantity, unit_price: l.unit_price || null, unit_id: l.unit_id ? Number(l.unit_id) : null })) } : { lines: undefined, contact_id: undefined, order_date: undefined }),
 }));
 const save = () => isNew.value
     ? form.post('/sales/orders')

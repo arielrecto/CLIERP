@@ -19,14 +19,15 @@ import { usePermissions } from '@/composables/usePermissions';
 import { useRecordForm } from '@/composables/useRecordForm';
 import { formatMoney } from '@/lib/format';
 
-type Line = { product_id: number; sku: string | null; name: string | null; unit: string | null; quantity: string; free: string; price: string; amount: string; rule: string | null };
+type FormLine = { product_id: string; quantity: string; unit_price: string; unit_id?: string; unit?: string | null };
+type Line = { product_id: number; sku: string | null; name: string | null; unit: string | null; unit_id: number | null; quantity: string; free: string; price: string; amount: string; rule: string | null };
 type Quote = {
     id: number; number: string; customer: string | null; customer_id: number; date: string; valid_until: string; status: string; subtotal: string; tax: string; total: string; notes: string | null;
     lines: Line[]; order: { id: number; number: string } | null; trail?: TrailStep[];
 };
 const props = defineProps<{
     quotation: Quote | null; warehouses: { id: number; code: string; name: string; is_default: boolean }[];
-    customers?: { id: number; name: string; type: string }[]; products?: { id: number; sku: string; name: string; list_price: string; unit: string | null }[]; today?: string; validUntil?: string;
+    customers?: { id: number; name: string; type: string }[]; products?: { id: number; sku: string; name: string; list_price: string; unit: string | null; unit_id?: number; units?: { id: number; unit: string; factor: string }[] }[]; today?: string; validUntil?: string;
 }>();
 const isNew = computed(() => props.quotation === null);
 const BLANK: Quote = { id: 0, number: '', customer: null, customer_id: 0, date: '', valid_until: props.validUntil ?? '', status: 'draft', subtotal: '0', tax: '0', total: '0', notes: null, lines: [], order: null };
@@ -43,13 +44,13 @@ const tab = ref('lines');
 const fields = () => ({
     valid_until: q.value.valid_until, notes: q.value.notes ?? '',
     contact_id: isNew.value ? '' : String(q.value.customer_id), quote_date: isNew.value ? (props.today ?? '') : q.value.date,
-    lines: isNew.value ? [{ product_id: '', quantity: '', unit_price: '' }] : q.value.lines.map((l) => ({ product_id: String(l.product_id), quantity: String(Number(l.quantity)), unit_price: l.rule ? '' : String(Number(l.price)) })),
+    lines: isNew.value ? [{ product_id: '', quantity: '', unit_price: '' }] : q.value.lines.map((l) => ({ product_id: String(l.product_id), quantity: String(Number(l.quantity)), unit_price: l.rule ? '' : String(Number(l.price)), unit_id: l.unit_id ? String(l.unit_id) : undefined, unit: l.unit })) as FormLine[],
 });
 const form = useRecordForm(() => q.value.id, fields);
 const subtotal = ref(0);
 const lineErrors = computed(() => Object.entries(form.errors).filter(([k]) => k.startsWith('lines')).map(([, m]) => m).join(' '));
 form.transform((d) => canEdit.value
-    ? { ...d, notes: d.notes || null, lines: d.lines.filter((l) => l.product_id && l.quantity).map((l) => ({ ...l, unit_price: l.unit_price || null })) }
+    ? { ...d, notes: d.notes || null, lines: d.lines.filter((l) => l.product_id && l.quantity).map((l) => ({ product_id: l.product_id, quantity: l.quantity, unit_price: l.unit_price || null, unit_id: l.unit_id ? Number(l.unit_id) : null })) }
     : { valid_until: d.valid_until, notes: d.notes || null });
 const save = () => isNew.value
     ? form.post('/sales/quotations')
